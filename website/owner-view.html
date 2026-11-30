@@ -531,13 +531,16 @@
                 <div class="card">
                     <div class="card-header">
                         <div><h3>Organizations</h3><p>Suspend an organization to lock out its admins and workers</p></div>
-                        <button class="btn btn-ghost btn-sm" type="button" id="refreshOrgsBtn">Refresh</button>
+                        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                            <button class="btn btn-ghost btn-sm" type="button" id="runPlanSweepBtn">Send plan reminders</button>
+                            <button class="btn btn-ghost btn-sm" type="button" id="refreshOrgsBtn">Refresh</button>
+                        </div>
                     </div>
                     <div class="card-body">
                         <div class="table-wrap">
                             <table id="orgsTable">
                                 <thead>
-                                    <tr><th>Name</th><th>Plan</th><th>Admins</th><th>Workers</th><th>Locations</th><th>Status</th><th></th></tr>
+                                    <tr><th>Name</th><th>Plan</th><th>Renews</th><th>Admins</th><th>Workers</th><th>Locations</th><th>Status</th><th></th></tr>
                                 </thead>
                                 <tbody></tbody>
                             </table>
@@ -799,6 +802,25 @@
                 <input type="text" id="editOrgNotes">
             </div>
             <div class="form-group">
+                <label for="editOrgPlan">Plan</label>
+                <select id="editOrgPlan">
+                    <option value="free">Free — 10 workers, 1 site, 1 admin</option>
+                    <option value="pro">Pro — 100 workers, 5 sites, 3 admins</option>
+                    <option value="ultra">Ultra — unlimited</option>
+                    <option value="test">Test — payment smoke test (Free allowances)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="editOrgRenew">Renew plan</label>
+                <select id="editOrgRenew">
+                    <option value="0">Leave the expiry as it is</option>
+                    <option value="1">Extend by 1 month</option>
+                    <option value="3">Extend by 3 months</option>
+                    <option value="12">Extend by 12 months</option>
+                </select>
+                <span class="field-hint" id="editOrgExpiryHint"></span>
+            </div>
+            <div class="form-group">
                 <label for="editOrgAdminName">Admin name</label>
                 <input type="hidden" id="editOrgAdminId">
                 <input type="text" id="editOrgAdminName">
@@ -853,6 +875,6 @@
         </div>
     </div>
 
-    <script src="owner-dashboard.js?v=20261127a"></script>
+    <script src="owner-dashboard.js?v=20261130b"></script>
 </body>
 </html>

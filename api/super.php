@@ -1,6 +1,7 @@
 <?php
 require_once 'config.php';
 require_once 'auth_lib.php';
+require_once 'plans.php';
 
 $database = new Database();
 $db = $database->getConnection();
@@ -31,10 +32,7 @@ function uniqueOrgSlug($db, $base, $exceptId = null) {
     }
 }
 
-// Billing plans offered by the website (mirror of PLANS in website/index.html).
-function geoloPlans() {
-    return ['free' => 'Free', 'pro' => 'Pro', 'ultra' => 'Ultra', 'test' => 'Test'];
-}
+// Billing plans live in plans.php, which both this console and the API enforce from.
 
 function emailTaken($db, $email, $exceptAdminId = null) {
     if (strtolower(trim($email)) === 'boss@geo-lo') {
@@ -73,6 +71,8 @@ function seedOrgShift($db, $orgId) {
 }
 
 function createOrgAdminAccount($db, $session, $orgId, $name, $email, $password) {
+    // The organization's plan decides how many admins it may hold.
+    assertOrgPlanCapacity($db, $orgId, 'admins', 'admin');
     $taken = emailTaken($db, $email);
     if ($taken) sendResponse(["error" => $taken], 409);
     if (strlen($password) < 8) sendResponse(["error" => "Password must be at least 8 characters"], 400);
@@ -133,7 +133,17 @@ try {
                 " . sprintf($primaryAdmin, 'name') . " AS admin_name,
                 " . sprintf($primaryAdmin, 'email') . " AS admin_email
                 FROM organizations o ORDER BY o.name");
-            sendResponse($stmt->fetchAll(PDO::FETCH_ASSOC));
+            // `SELECT o.*` already brings plan_expires_at along; add the derived picture so
+            // the console can flag a plan that is running out, in grace, or already lapsed.
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($rows as $index => $row) {
+                $status = geoloPlanStatus($row['plan_expires_at'] ?? null);
+                $rows[$index]['plan_expires_at'] = $status['expires_at'];
+                $rows[$index]['plan_days_left'] = $status['days_left'];
+                $rows[$index]['plan_expired'] = $status['expired'];
+                $rows[$index]['plan_in_grace'] = $status['in_grace'];
+            }
+            sendResponse($rows);
         }
 
         if ($type === 'admins') {
@@ -331,6 +341,11 @@ try {
             $orgId = (int)$db->lastInsertId();
             seedOrgShift($db, $orgId);
 
+            // A paid plan starts with a month of cover; a Free (or unset) plan never lapses.
+            if ($planKey && geoloPlanHasExpiry($planKey)) {
+                geoloSetOrgPlan($db, $orgId, $planKey, geoloPaidInitialExpiry());
+            }
+
             if ($request) {
                 $db->prepare("UPDATE onboarding_requests SET status = 'onboarded', organization_id = ? WHERE id = ?")
                     ->execute([$orgId, (int)$request['id']]);
@@ -380,6 +395,8 @@ try {
         if ($action === 'update_organization') {
             $id = (int)($data['id'] ?? 0);
             if (!$id) sendResponse(["error" => "Organization ID required"], 400);
+            $org = geoloOrgBilling($db, $id);
+            if (!$org) sendResponse(["error" => "Organization not found"], 404);
             $fields = [];
             $values = [];
             $details = [];
@@ -396,6 +413,26 @@ try {
                     $values[] = trim((string)$data[$field]) ?: null;
                     $details[$field] = $data[$field];
                 }
+            }
+            // The owner moves an organization between plans and/or renews it. The plan
+            // choice, its display name, the expiry and pending reminders all move together,
+            // so this goes through plans.php rather than the generic field update below —
+            // except for `renew_months`, which extends the paid period it already has.
+            $planChoice = array_key_exists('plan', $data) && trim((string)$data['plan']) !== '';
+            $renewMonths = max(0, min(60, (int)($data['renew_months'] ?? 0)));
+            if ($planChoice || $renewMonths > 0) {
+                $planKey = $planChoice ? geoloPlanKey($data['plan']) : geoloPlanKey($org['plan'] ?? 'free');
+                if (geoloPlanHasExpiry($planKey)) {
+                    // Renewing counts from whichever is later: now, or the day the paid
+                    // period already ends, so an early renewal never loses paid time.
+                    $months = $renewMonths > 0 ? $renewMonths : 1;
+                    $details['plan_expires_at'] = geoloRenewOrgPlan($db, $id, $planKey, $months);
+                    if ($renewMonths > 0) $details['renewed_months'] = $renewMonths;
+                } else {
+                    geoloSetOrgPlan($db, $id, $planKey, null);
+                    $details['plan_expires_at'] = null;
+                }
+                $details['plan'] = $planKey;
             }
             if (isset($data['is_active'])) {
                 $active = !empty($data['is_active']) ? 1 : 0;
@@ -473,7 +510,9 @@ try {
                 }
             }
 
-            if (!$fields && empty($details['admin']) && empty($details['admin_id'])) {
+            // A plan change or renewal already wrote to the database above, so any detail
+            // at all means there was something to do.
+            if (!$fields && !$details) {
                 sendResponse(["message" => "No fields to update"]);
             }
             if ($fields) {
@@ -685,6 +724,25 @@ try {
             $db->prepare("DELETE FROM sessions WHERE id = ?")->execute([$id]);
             writeAudit($db, $session, 'revoke_session', $row['role'], (int)$row['user_id'], ['session_id' => $id]);
             sendResponse(["message" => "Session revoked"]);
+        }
+
+        if ($action === 'run_plan_sweep') {
+            // The owner runs the billing check by hand. The automatic sweep rides on an
+            // authenticated request, so a dormant organization would otherwise never get
+            // its renewal reminder; this covers exactly those. Reminders already sent are
+            // remembered, so running it cannot double up on an active organization.
+            $summary = geoloSweepPlans($db, true);
+            writeAudit($db, $session, 'update', 'organization', null, ['action' => 'run_plan_sweep'] + $summary);
+            $parts = [];
+            if ($summary['reminders']) $parts[] = $summary['reminders'] . ' renewal reminder(s) sent';
+            if ($summary['lapsed']) $parts[] = $summary['lapsed'] . ' lapse notice(s) sent';
+            if ($summary['downgraded']) $parts[] = $summary['downgraded'] . ' organization(s) moved to Free';
+            sendResponse([
+                'message' => $parts
+                    ? implode(', ', $parts) . '.'
+                    : 'No plan reminders were due — nothing to send.',
+                'summary' => $summary
+            ]);
         }
 
         sendResponse(["error" => "Unsupported action"], 400);

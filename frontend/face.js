@@ -24,7 +24,8 @@
         invalid_face: 'No face detected. Look straight at the camera in good light and keep your whole face in the frame.',
         multiple_faces: 'More than one face is visible. Make sure only you are in front of the camera.',
         model_error: 'Face recognition could not start on this device. Check your connection and try again.',
-        mismatch: 'That face did not match the one on file. Face the camera in good light and try again, or ask your admin to reset your face.'
+        mismatch: 'That face did not match the one on file. Face the camera in good light and try again, or ask your admin to reset your face.',
+        liveness_failed: 'We could not confirm that you are a live person. Face the camera in good light and slowly turn your head to one side and then the other, then try again.'
     };
 
     var modelsPromise = null;
@@ -81,6 +82,86 @@
         };
     }
 
+    // Liveness --------------------------------------------------------------
+    // This build has no anti-spoofing model, so liveness is proven by motion: the worker
+    // must turn their head to one side and then the other. A printed photo or a frozen
+    // screen cannot follow the prompt, while a live person passes in a second or two.
+    // It runs on the live camera feed *before* the frame is captured for recognition.
+    var LIVENESS = {
+        timeoutMs: 15000,
+        sampleMs: 120,
+        settleSamples: 3,
+        turn: 0.09      // each way, as a fraction of the face-box width
+    };
+
+    function sleep(ms) {
+        return new Promise(function (resolve) { setTimeout(resolve, ms); });
+    }
+
+    // How far the nose sits from the centre of the face box, as a fraction of its width.
+    // Turning the head slides the nose sideways, so this is a cheap yaw reading.
+    function noseOffset(result) {
+        var landmarks = result.landmarks;
+        var nose = landmarks && landmarks.getNose ? landmarks.getNose() : null;
+        var point = (nose && nose[3]) || (landmarks && landmarks.positions && landmarks.positions[30]);
+        var box = result.detection && result.detection.box;
+        if (!point || !box || !box.width) return null;
+        return (point.x - (box.x + box.width / 2)) / box.width;
+    }
+
+    async function verifyLiveness(input, options) {
+        options = options || {};
+        const onProgress = options.onProgress || function () {};
+        const timeoutMs = options.timeoutMs || LIVENESS.timeoutMs;
+        if (!window.faceapi) return { ok: false, reason: 'model_error' };
+
+        const started = Date.now();
+        let baseline = null;
+        let lowest = null;
+        let highest = null;
+        let samples = 0;
+
+        while (Date.now() - started < timeoutMs) {
+            const state = { progress: 0, hint: 'Look straight at the camera with your whole face in view.' };
+            const result = await window.faceapi
+                .detectSingleFace(input, detectorOptions())
+                .withFaceLandmarks(true)
+                .catch(function () { return null; });
+
+            const offset = result ? noseOffset(result) : null;
+            if (offset !== null) {
+                samples++;
+                if (samples <= LIVENESS.settleSamples) {
+                    baseline = baseline === null ? offset : (baseline + offset) / 2;
+                    lowest = baseline;
+                    highest = baseline;
+                    state.hint = 'Hold still for a moment…';
+                } else {
+                    lowest = Math.min(lowest, offset);
+                    highest = Math.max(highest, offset);
+                }
+                const left = Math.max(0, baseline - lowest);   // turned one way
+                const right = Math.max(0, highest - baseline); // turned the other way
+                const settled = samples > LIVENESS.settleSamples + 2;
+                const passed = settled && left >= LIVENESS.turn && right >= LIVENESS.turn;
+                state.progress = passed ? 1 : Math.min(1, (left + right) / (LIVENESS.turn * 2));
+                if (samples > LIVENESS.settleSamples) {
+                    state.hint = passed
+                        ? 'Thank you — holding your image now.'
+                        : (left >= LIVENESS.turn || right >= LIVENESS.turn)
+                            ? 'Good — now slowly turn your head the other way.'
+                            : 'Slowly turn your head to one side, then the other.';
+                }
+                onProgress(state);
+                if (passed) return { ok: true, samples: samples };
+            } else {
+                onProgress(state);
+            }
+            await sleep(LIVENESS.sampleMs);
+        }
+        return { ok: false, reason: samples > 0 ? 'liveness_failed' : 'no_face' };
+    }
+
     window.GeoFace = {
         ready: loadModels,
         failureMessage: function (reason) {
@@ -90,6 +171,15 @@
             try {
                 await loadModels();
                 return await describe(input);
+            } catch (error) {
+                return { ok: false, reason: 'model_error', detail: String((error && error.message) || error) };
+            }
+        },
+        // Confirms a live person is in front of the camera before the frame is captured.
+        verifyLiveness: async function (input, options) {
+            try {
+                await loadModels();
+                return await verifyLiveness(input, options);
             } catch (error) {
                 return { ok: false, reason: 'model_error', detail: String((error && error.message) || error) };
             }

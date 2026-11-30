@@ -85,7 +85,17 @@
         .face-modal{position:fixed;inset:0;background:rgba(2,6,23,.72);display:none;align-items:center;justify-content:center;padding:20px;z-index:50}
         .face-modal.show{display:flex}
         .face-card{width:min(420px,100%);background:var(--card);border:var(--border);border-radius:18px;padding:18px;text-align:center}
-        .face-card video{width:100%;border-radius:14px;background:#000;min-height:220px}
+        .face-stage{position:relative;border-radius:14px;overflow:hidden;background:#000}
+        .face-stage video,.face-stage img{width:100%;border-radius:14px;background:#000;min-height:220px;display:none;transform:scaleX(-1);object-fit:cover}
+        .face-stage video.show,.face-stage img.show{display:block}
+        .face-prompt{position:absolute;left:0;right:0;bottom:0;padding:10px 12px 14px;background:linear-gradient(transparent,rgba(2,6,23,.8));color:#fff;font-size:12px;font-weight:600;text-align:center;display:none}
+        .face-prompt.show{display:block}
+        .face-progress{display:block;height:5px;margin-top:8px;border-radius:99px;background:rgba(255,255,255,.25);overflow:hidden}
+        .face-progress i{display:block;height:100%;width:0;background:var(--primary);transition:width .18s ease}
+        .face-overlay{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(2,6,23,.66);color:#fff;font-size:13px;font-weight:600;text-align:center;padding:16px}
+        .face-overlay.show{display:flex}
+        .spinner{width:42px;height:42px;border-radius:50%;border:4px solid rgba(255,255,255,.25);border-top-color:var(--primary);animation:spin .8s linear infinite}
+        @keyframes spin{to{transform:rotate(360deg)}}
         .face-actions{display:flex;gap:10px;margin-top:12px}
         .topbar {width:100%;max-width:520px;display:flex;justify-content:flex-end;gap:8px;position:relative;z-index:2}
         .toggle {display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;background:rgba(16,163,74,.12);color:var(--text);cursor:pointer}
@@ -342,19 +352,30 @@
     <div class="face-modal" id="faceModal">
         <div class="face-card">
             <h3>Face check</h3>
-            <p style="color:var(--muted);font-size:13px;margin:8px 0 12px">Look straight at the camera in good light with your whole face in view. If no face is found, check-in is blocked and you must retake it.</p>
-            <video id="faceVideo" autoplay playsinline muted></video>
+            <p style="color:var(--muted);font-size:13px;margin:8px 0 12px">We confirm you are a live person first, then capture the photo used to check in. Look straight at the camera in good light with your whole face in view.</p>
+            <div class="face-stage">
+                <video id="faceVideo" class="show" autoplay playsinline muted></video>
+                <img id="faceShot" alt="Captured photo">
+                <div class="face-prompt" id="facePrompt">
+                    <span id="facePromptText"></span>
+                    <span class="face-progress"><i id="faceProgressBar"></i></span>
+                </div>
+                <div class="face-overlay" id="faceOverlay">
+                    <span class="spinner"></span>
+                    <span id="faceOverlayText">Verifying…</span>
+                </div>
+            </div>
             <canvas id="faceCanvas" hidden></canvas>
             <div class="face-actions">
-                <button class="btn btn-checkin" id="captureFaceBtn" type="button">Capture & check in</button>
+                <button class="btn btn-checkin" id="captureFaceBtn" type="button">Start face check</button>
                 <button class="btn btn-checkout" id="cancelFaceBtn" type="button">Cancel</button>
             </div>
         </div>
     </div>
 
     <script src="https://unpkg.com/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-    <script src="face.js?v=20261124a"></script>
-    <script src="worker-app.js?v=20261124a"></script>
+    <script src="face.js?v=20261129a"></script>
+    <script src="worker-app.js?v=20261129a"></script>
     <script>
         (function(){
             const t=document.getElementById('themeToggle');

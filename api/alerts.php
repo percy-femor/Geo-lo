@@ -10,6 +10,8 @@ $method = $_SERVER['REQUEST_METHOD'];
 try {
     $session = requireOrgAdmin($db);
     $oid = orgId($session);
+    // Anomaly alerts are a Pro-plan feature.
+    requirePlanFeature($session, 'alerts', 'Alerts');
     autoCloseMissedCheckouts($db, null, $oid);
     refreshAbsenceAlerts($db, null, $oid);
 

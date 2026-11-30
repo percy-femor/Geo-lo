@@ -48,6 +48,8 @@ try {
             if ($emailDup->fetch()) sendResponse(["error" => "This email is already used by a worker in this organization"], 409);
             $shiftId = $data['shift_id'] ?? null;
             if ($shiftId) assertOrgRow($db, 'shifts', $shiftId, $oid, 'Shift');
+            // The plan caps how many active workers the organization may hold.
+            assertPlanCapacity($db, $session, 'workers', 'worker');
             $stmt = $db->prepare("INSERT INTO workers (employee_id, name, email, phone, pin_hash, password_hash, shift_id, require_face, organization_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
             $stmt->execute([
                 $data['employee_id'],

@@ -230,6 +230,8 @@ try {
     }
 
     if ($reportType === 'payroll') {
+        // Payroll exports are a Pro-plan feature.
+        requirePlanFeature($session, 'payroll_export', 'Payroll export');
         $from = $_GET['from'] ?? date('Y-m-01');
         $to = $_GET['to'] ?? date('Y-m-d');
         $stmt = $db->prepare("

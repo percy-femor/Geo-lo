@@ -1,5 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
+// Admin sessions carry the organization's plan, so the plan definitions come along here.
+require_once __DIR__ . '/plans.php';
 
 function getRequestToken() {
     $keys = ['HTTP_AUTHORIZATION', 'REDIRECT_HTTP_AUTHORIZATION', 'HTTP_X_AUTH_TOKEN'];
@@ -194,6 +196,9 @@ function requireAuth($db, $roles = null) {
         sendResponse(["error" => "Forbidden"], 403);
     }
     $db->prepare("UPDATE sessions SET last_seen = NOW() WHERE id = ?")->execute([$session['id']]);
+    // The billing sweep runs from here because the free deployment has no scheduler.
+    // It throttles itself to once an hour, so this is cheap on every other request.
+    geoloSweepPlans($db);
     return $session;
 }
 
@@ -207,6 +212,9 @@ function normalizeAdminPrivilege($value) {
 
 function publicAdminUser($admin) {
     $privilege = normalizeAdminPrivilege($admin['privilege'] ?? 'admin');
+    // Super admins belong to no organization, so they have no plan of their own.
+    $plan = $admin['organization_plan'] ?? null;
+    $planExpires = $admin['organization_plan_expires_at'] ?? null;
     return [
         'id' => (int)$admin['id'],
         'name' => $admin['name'],
@@ -214,13 +222,21 @@ function publicAdminUser($admin) {
         'privilege' => $privilege,
         'organization_id' => !empty($admin['organization_id']) ? (int)$admin['organization_id'] : null,
         'organization_name' => $admin['organization_name'] ?? null,
+        'plan' => $plan ? geoloPlanKey($plan) : null,
+        'plan_name' => $plan ? geoloPlanName($plan) : null,
+        'plan_limits' => $plan ? geoloPlanDefinition($plan)['limits'] : null,
+        'plan_features' => $plan ? geoloPlanDefinition($plan)['features'] : null,
+        'plan_expires_at' => $planExpires ? date('Y-m-d', strtotime((string)$planExpires)) : null,
+        'plan_status' => $planExpires ? geoloPlanStatus($planExpires) : null,
         'must_change_password' => !empty($admin['must_change_password'])
     ];
 }
 
 function getAdminRecord($db, $userId) {
     $sql = "SELECT a.id, a.name, a.email, a.privilege, a.is_active, a.organization_id, a.must_change_password,
-            o.name AS organization_name, o.is_active AS organization_active
+            o.name AS organization_name, o.is_active AS organization_active,
+            o.plan AS organization_plan, o.plan_name AS organization_plan_name,
+            o.plan_expires_at AS organization_plan_expires_at
         FROM admins a
         LEFT JOIN organizations o ON o.id = a.organization_id
         WHERE a.id = ? AND COALESCE(a.is_active, 1) = 1 LIMIT 1";
@@ -238,6 +254,10 @@ function attachAdminContext($db, $session) {
     $session['organization_id'] = $admin['organization_id'] ? (int)$admin['organization_id'] : null;
     $session['organization_name'] = $admin['organization_name'] ?? null;
     $session['organization_active'] = isset($admin['organization_active']) ? (int)$admin['organization_active'] : null;
+    // The plan drives every cap and feature gate that follows.
+    $session['organization_plan'] = $admin['organization_plan'] ?: null;
+    $session['organization_plan_name'] = $admin['organization_plan_name'] ?: null;
+    $session['organization_plan_expires_at'] = $admin['organization_plan_expires_at'] ?: null;
     $session['admin'] = $admin;
     return $session;
 }

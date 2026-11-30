@@ -71,7 +71,7 @@ try {
                 }
                 // Admin names are not unique, so match every same-named admin in the
                 // organization and let the password decide which account signs in.
-                $stmt = $db->prepare("SELECT a.id, a.name, a.email, a.password_hash, a.privilege, a.organization_id, a.must_change_password, o.name AS organization_name, o.is_active AS organization_active
+                $stmt = $db->prepare("SELECT a.id, a.name, a.email, a.password_hash, a.privilege, a.organization_id, a.must_change_password, o.name AS organization_name, o.is_active AS organization_active, o.plan AS organization_plan, o.plan_name AS organization_plan_name, o.plan_expires_at AS organization_plan_expires_at
                     FROM admins a LEFT JOIN organizations o ON o.id = a.organization_id
                     WHERE a.organization_id = ? AND LOWER(a.name) = LOWER(?) AND COALESCE(a.is_active, 1) = 1 AND a.privilege <> 'super_admin'");
                 $stmt->execute([$org['id'], $nameInput]);
@@ -99,7 +99,7 @@ try {
                 if ($stmt->fetch()) {
                     sendResponse(["error" => "This is a worker account. Use the worker login."], 403);
                 }
-                $stmt = $db->prepare("SELECT a.id, a.name, a.email, a.password_hash, a.privilege, a.organization_id, a.must_change_password, o.name AS organization_name, o.is_active AS organization_active
+                $stmt = $db->prepare("SELECT a.id, a.name, a.email, a.password_hash, a.privilege, a.organization_id, a.must_change_password, o.name AS organization_name, o.is_active AS organization_active, o.plan AS organization_plan, o.plan_name AS organization_plan_name, o.plan_expires_at AS organization_plan_expires_at
                     FROM admins a LEFT JOIN organizations o ON o.id = a.organization_id
                     WHERE LOWER(a.email) = LOWER(?) AND COALESCE(a.is_active, 1) = 1");
                 $stmt->execute([$data['email']]);

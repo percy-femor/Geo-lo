@@ -42,7 +42,7 @@ class WorkerApp {
         if (nameEl && this.currentWorker) nameEl.textContent = this.currentWorker.name || this.currentWorker.email || '';
         document.getElementById('logoutBtn')?.addEventListener('click', () => this.logout());
         document.getElementById('refreshLocationBtn')?.addEventListener('click', () => this.refreshLocation());
-        document.getElementById('captureFaceBtn')?.addEventListener('click', () => this.confirmFace());
+        document.getElementById('captureFaceBtn')?.addEventListener('click', () => this.startFaceCheck());
         document.getElementById('cancelFaceBtn')?.addEventListener('click', () => this.closeFaceModal(true));
         await this.loadLocations();
         this.startLocationTracking();
@@ -552,9 +552,10 @@ class WorkerApp {
         try {
             this.faceStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 } }, audio: false });
             video.srcObject = this.faceStream;
+            this.resetFaceStage();
             modal.classList.add('show');
-            // Warm up the face engine and models in the background so the capture below
-            // does not have to wait for them.
+            // Warm up the face engine and models in the background so the liveness check
+            // below does not have to wait for them.
             if (window.GeoFace) GeoFace.ready().catch(() => {});
             return true;
         } catch (e) {
@@ -573,35 +574,97 @@ class WorkerApp {
         }
         if (video) video.srcObject = null;
         if (cancel) this.pendingAction = null;
+        this.resetFaceStage();
     }
 
-    // Captures the current frame, turns it into a face embedding on the device and sends
-    // only that. The photo itself never leaves the browser.
-    async confirmFace() {
-        const video = document.getElementById('faceVideo');
-        const canvas = document.getElementById('faceCanvas');
-        if (!video || !canvas || this.faceBusy) return;
-        const srcW = video.videoWidth;
-        const srcH = video.videoHeight;
-        if (!srcW || !srcH) {
-            this.showMessage('Camera is still starting. Wait a moment, then capture again.', 'error');
+    faceEls() {
+        return {
+            video: document.getElementById('faceVideo'),
+            shot: document.getElementById('faceShot'),
+            prompt: document.getElementById('facePrompt'),
+            promptText: document.getElementById('facePromptText'),
+            progress: document.getElementById('faceProgressBar'),
+            overlay: document.getElementById('faceOverlay'),
+            canvas: document.getElementById('faceCanvas')
+        };
+    }
+
+    // Back to a plain live camera view with every overlay hidden.
+    resetFaceStage() {
+        const e = this.faceEls();
+        if (e.video) e.video.classList.add('show');
+        if (e.shot) { e.shot.classList.remove('show'); e.shot.removeAttribute('src'); }
+        if (e.prompt) e.prompt.classList.remove('show');
+        if (e.overlay) e.overlay.classList.remove('show');
+        if (e.progress) e.progress.style.width = '0%';
+    }
+
+    showFacePrompt(on, text, progress) {
+        const e = this.faceEls();
+        if (!e.prompt) return;
+        e.prompt.classList.toggle('show', !!on);
+        if (text !== undefined && e.promptText) e.promptText.textContent = text || '';
+        if (typeof progress === 'number' && e.progress) e.progress.style.width = Math.round(progress * 100) + '%';
+    }
+
+    showFaceOverlay(on, text) {
+        const e = this.faceEls();
+        if (!e.overlay) return;
+        e.overlay.classList.toggle('show', !!on);
+        const label = document.getElementById('faceOverlayText');
+        if (text && label) label.textContent = text;
+    }
+
+    // Confirms a live person first, then freezes the frame, shows it and verifies it.
+    // Only the face embedding is sent; the photo itself never leaves the browser.
+    async startFaceCheck() {
+        const e = this.faceEls();
+        const video = e.video;
+        if (!video || !e.canvas || this.faceBusy) return;
+        if (!video.videoWidth || !video.videoHeight) {
+            this.showMessage('Camera is still starting. Wait a moment, then try again.', 'error');
             return;
         }
         const action = this.pendingAction || 'checkin';
         this.faceBusy = true;
         const btn = document.getElementById('captureFaceBtn');
         GeoSession.setButtonLoading(btn, true);
-        canvas.width = srcW;
-        canvas.height = srcH;
-        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
-        this.showMessage('Reading your face…', 'success');
-        const read = await GeoFace.describe(canvas);
-        this.faceBusy = false;
-        GeoSession.setButtonLoading(btn, false);
+        this.resetFaceStage();
+        this.showFacePrompt(true, 'Look straight at the camera with your whole face in view.', 0);
+        this.showMessage('Checking that you are a live person — follow the prompt.', 'success');
+
+        const live = await GeoFace.verifyLiveness(video, {
+            onProgress: (p) => this.showFacePrompt(true, p.hint, typeof p.progress === 'number' ? p.progress : 0)
+        });
+        if (!live.ok) {
+            this.showFacePrompt(false);
+            this.faceBusy = false;
+            GeoSession.setButtonLoading(btn, false);
+            this.showMessage(GeoFace.failureMessage(live.reason), 'error');
+            return;
+        }
+
+        // Liveness passed: capture the frame and show exactly what was taken.
+        e.canvas.width = video.videoWidth;
+        e.canvas.height = video.videoHeight;
+        e.canvas.getContext('2d').drawImage(video, 0, 0, e.canvas.width, e.canvas.height);
+        if (e.video) e.video.classList.remove('show');
+        if (e.shot) { e.shot.src = e.canvas.toDataURL('image/jpeg', 0.82); e.shot.classList.add('show'); }
+        this.showFacePrompt(false);
+        this.showFaceOverlay(true, 'Verifying your identity…');
+        this.showMessage('Liveness confirmed. Verifying your identity…', 'success');
+
+        const read = await GeoFace.describe(e.canvas);
         if (!read.ok) {
+            this.showFaceOverlay(false);
+            this.resetFaceStage();
+            this.faceBusy = false;
+            GeoSession.setButtonLoading(btn, false);
             this.showMessage(GeoFace.failureMessage(read.reason), 'error');
             return;
         }
+        this.faceBusy = false;
+        GeoSession.setButtonLoading(btn, false);
         this.closeFaceModal(false);
         this.showMessage('Sending check-in…', 'success');
         this.submitPunch(action, read.descriptor);

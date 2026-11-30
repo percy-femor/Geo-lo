@@ -24,7 +24,7 @@ loadDotEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 // the same offset so PHP's date() and MySQL's NOW() never disagree about the time.
 date_default_timezone_set(getenv('APP_TIMEZONE') ?: 'UTC');
 
-const GEOLO_SCHEMA_VERSION = 2026112401;
+const GEOLO_SCHEMA_VERSION = 2026113001;
 
 function envFlagEnabled($name) {
     $value = strtolower(trim((string)(getenv($name) ?: '')));
@@ -432,11 +432,15 @@ function ensureGeoLoSchema($db) {
     )");
 
     // Billing plan each organization signed up for, plus the website request it
-    // was created from (see website/save-request.php).
+    // was created from (see website/save-request.php). plan_expires_at is when a
+    // paid plan lapses (NULL = never); plan_reminder_sent records which renewal
+    // reminders have already gone out so the sweep does not repeat them.
     foreach ([
         "plan VARCHAR(32) NULL",
         "plan_name VARCHAR(60) NULL",
-        "onboarding_request_id INT NULL"
+        "onboarding_request_id INT NULL",
+        "plan_expires_at DATETIME NULL",
+        "plan_reminder_sent VARCHAR(32) NULL"
     ] as $col) {
         $name = explode(' ', $col)[0];
         if (!columnExists($db, 'organizations', $name)) ensureColumn($db, 'organizations', $col);
@@ -467,6 +471,21 @@ function ensureGeoLoSchema($db) {
     if (!columnExists($db, 'onboarding_requests', 'organization_id')) {
         ensureColumn($db, 'onboarding_requests', "organization_id INT NULL");
     }
+
+    // Every payment notification the Paystack webhook accepts, kept so a retried
+    // delivery cannot extend the same plan twice. The unique key is the guard.
+    $db->exec("CREATE TABLE IF NOT EXISTS payment_events (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        provider VARCHAR(20) NOT NULL DEFAULT 'paystack',
+        event_type VARCHAR(60) NOT NULL,
+        reference VARCHAR(128) NOT NULL,
+        organization_id INT NULL,
+        amount DECIMAL(10,2) NOT NULL DEFAULT 0,
+        currency VARCHAR(8) NOT NULL DEFAULT 'GHS',
+        payload TEXT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_payment_event (provider, reference)
+    )");
 
     $db->exec("CREATE TABLE IF NOT EXISTS admins (
         id INT AUTO_INCREMENT PRIMARY KEY,

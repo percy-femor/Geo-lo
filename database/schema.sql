@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS organizations (
     notes VARCHAR(255) NULL,
     plan VARCHAR(32) NULL,
     plan_name VARCHAR(60) NULL,
+    plan_expires_at DATETIME NULL,
+    plan_reminder_sent VARCHAR(32) NULL,
     onboarding_request_id INT NULL,
     is_active TINYINT(1) DEFAULT 1,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -36,6 +38,21 @@ CREATE TABLE IF NOT EXISTS onboarding_requests (
     email_sent_at DATETIME DEFAULT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uniq_paystack_ref (paystack_ref)
+);
+
+-- Payment notifications accepted from the Paystack webhook. The unique key stops a
+-- retried delivery from extending the same plan twice.
+CREATE TABLE IF NOT EXISTS payment_events (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    provider VARCHAR(20) NOT NULL DEFAULT 'paystack',
+    event_type VARCHAR(60) NOT NULL,
+    reference VARCHAR(128) NOT NULL,
+    organization_id INT NULL,
+    amount DECIMAL(10,2) NOT NULL DEFAULT 0,
+    currency VARCHAR(8) NOT NULL DEFAULT 'GHS',
+    payload TEXT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_payment_event (provider, reference)
 );
 
 -- Workers table

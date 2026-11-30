@@ -271,6 +271,14 @@
         .toggle { cursor: pointer; transition: transform 0.2s var(--ease), background 0.2s; }
         .toggle:hover { transform: translateY(-1px); background: rgba(16, 163, 74, 0.2); }
 
+        .chip-plan { background: rgba(45, 212, 191, 0.12); }
+        .chip-plan .plan-usage { color: var(--muted); font-weight: 400; }
+        .chip-plan .plan-usage.warn { color: var(--warning); font-weight: 600; }
+        .chip-plan .plan-upgrade { color: var(--primary); font-weight: 600; text-decoration: none; }
+        .chip-plan .plan-upgrade:hover { text-decoration: underline; }
+        /* .chip sets display, so the hidden attribute needs a matching rule to win. */
+        .chip[hidden] { display: none; }
+
         .status-indicator {
             width: 10px;
             height: 10px;
@@ -924,6 +932,11 @@
                     </div>
                 </div>
                 <div class="header-actions">
+                    <div class="chip chip-plan" id="planChip" hidden>
+                        <span id="planChipLabel">Plan</span>
+                        <span class="plan-usage" id="planChipUsage"></span>
+                        <a class="plan-upgrade" id="planUpgrade" href="#" hidden>Upgrade</a>
+                    </div>
                     <div class="chip" id="alertChip" title="Unread alerts">
                         <span id="alertCount">0</span>
                         <span>alerts</span>
@@ -1479,7 +1492,7 @@
     </div>
 
     <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
-    <script src="admin-dashboard.js?v=20261124a"></script>
+    <script src="admin-dashboard.js?v=20261130a"></script>
 </body>
 
 </html>

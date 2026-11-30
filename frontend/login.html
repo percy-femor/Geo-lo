@@ -31,12 +31,21 @@
         .input-with-icon{position:relative}
         .input-with-icon input{padding-right:44px}
         .toggle-btn{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:transparent;border:none;cursor:pointer;font-size:1rem;color:var(--muted);padding:6px}
-        .face-stage{background:#000;border-radius:14px;overflow:hidden;margin-bottom:14px}
-        #faceVideo{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;transform:scaleX(-1)}
+        .face-stage{position:relative;background:#000;border-radius:14px;overflow:hidden;margin-bottom:14px}
+        #faceVideo,#faceShot{width:100%;aspect-ratio:4/3;object-fit:cover;transform:scaleX(-1);display:none}
+        #faceVideo.show,#faceShot.show{display:block}
+        .face-prompt{position:absolute;left:0;right:0;bottom:0;padding:12px;background:linear-gradient(transparent,rgba(2,6,23,.8));color:#fff;font-size:13px;font-weight:600;text-align:center;display:none}
+        .face-prompt.show{display:block}
+        .face-progress{display:block;height:5px;margin-top:8px;border-radius:99px;background:rgba(255,255,255,.25);overflow:hidden}
+        .face-progress i{display:block;height:100%;width:0;background:var(--primary);transition:width .18s ease}
+        .face-overlay{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(2,6,23,.66);color:#fff;font-size:14px;font-weight:600;text-align:center;padding:18px}
+        .face-overlay.show{display:flex}
+        .spinner{width:46px;height:46px;border-radius:50%;border:4px solid rgba(255,255,255,.25);border-top-color:var(--primary);animation:spin .8s linear infinite}
+        @keyframes spin{to{transform:rotate(360deg)}}
         .face-note{color:var(--muted);font-size:13px;margin-bottom:14px;text-align:center}
     </style>
     <script src="session.js?v=20261107a"></script>
-    <script src="face.js?v=20261124a"></script>
+    <script src="face.js?v=20261129a"></script>
     <script>
         (function(){
             const d=localStorage.getItem('geo_theme')||'light';
@@ -98,11 +107,14 @@
                 ? 'Set up your face to finish signing in'
                 : 'Verify your face to finish signing in';
             faceMsg(FaceState.mode==='enroll'
-                ? (first?('Hi '+first+' — this is your first sign-in. ') : 'This is your first sign-in. ')+'Look straight at the camera, then tap “Capture & continue”. This face will be used for every future sign-in.'
-                : 'Look straight at the camera in good light, then tap “Capture & continue”.','info');
+                ? (first?('Hi '+first+' — this is your first sign-in. ') : 'This is your first sign-in. ')+'We check that you are a live person first, then capture the photo that will be used for every future sign-in.'
+                : 'We check that you are a live person first, then capture the photo used to verify you. Look straight at the camera in good light.','info');
             const btn=document.getElementById('faceBtn');
             btn.disabled=true;
-            btn.textContent=FaceState.mode==='enroll'?'Capture & continue':'Capture & verify';
+            const setFaceButton=()=>{
+                btn.disabled=false;
+                btn.textContent=FaceState.mode==='enroll'?'Set up my face':'Verify my face';
+            };
             try{
                 await GeoFace.ready();
             }catch(e){
@@ -112,7 +124,47 @@
                 return;
             }
             const ok=await openCamera();
-            if(ok)btn.disabled=false;
+            if(ok)setFaceButton();
+        }
+
+        // ---- Face stage: live camera, liveness prompt, captured photo, verify overlay ----
+        function faceEls(){
+            return {
+                video:document.getElementById('faceVideo'),
+                shot:document.getElementById('faceShot'),
+                prompt:document.getElementById('facePrompt'),
+                promptText:document.getElementById('facePromptText'),
+                progress:document.getElementById('faceProgressBar'),
+                overlay:document.getElementById('faceOverlay'),
+                overlayText:document.getElementById('faceOverlayText'),
+                canvas:document.getElementById('faceCanvas')
+            };
+        }
+        function showLiveStage(){
+            const e=faceEls();
+            if(e.video)e.video.classList.add('show');
+            if(e.shot){e.shot.classList.remove('show');e.shot.removeAttribute('src');}
+            if(e.overlay)e.overlay.classList.remove('show');
+            if(e.prompt)e.prompt.classList.remove('show');
+            if(e.progress)e.progress.style.width='0%';
+        }
+        function showCapturedStage(dataUrl){
+            const e=faceEls();
+            if(e.video)e.video.classList.remove('show');
+            if(e.shot){e.shot.src=dataUrl;e.shot.classList.add('show');}
+        }
+        function showPrompt(on,text,progress){
+            const e=faceEls();
+            if(!e.prompt)return;
+            e.prompt.classList.toggle('show',!!on);
+            if(text!==undefined&&e.promptText)e.promptText.textContent=text||'';
+            if(typeof progress==='number'&&e.progress)e.progress.style.width=Math.round(progress*100)+'%';
+        }
+        function showVerifying(on,text){
+            const e=faceEls();
+            if(!e.overlay)return;
+            e.overlay.classList.toggle('show',!!on);
+            if(text&&e.overlayText)e.overlayText.textContent=text;
         }
 
         async function openCamera(){
@@ -122,6 +174,7 @@
                 FaceState.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640}},audio:false});
                 video.srcObject=FaceState.stream;
                 await video.play().catch(()=>{});
+                showLiveStage();
                 return true;
             }catch(e){
                 faceMsg('Camera is blocked or unavailable. Allow camera access for this site, then try again.','error');
@@ -138,26 +191,45 @@
             if(video)video.srcObject=null;
         }
 
-        async function captureFace(btn){
+        // Liveness first, then the photo is captured and shown while it is verified.
+        async function runFaceCheck(btn){
             if(FaceState.busy)return;
-            const video=document.getElementById('faceVideo');
-            const canvas=document.getElementById('faceCanvas');
-            if(!video||!canvas)return;
-            if(!video.videoWidth){faceMsg('Camera is still starting. Wait a moment, then capture again.','error');return}
-            canvas.width=video.videoWidth;
-            canvas.height=video.videoHeight;
-            canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
+            const e=faceEls();
+            const video=e.video;
+            if(!video||!e.canvas)return;
+            if(!video.videoWidth){faceMsg('Camera is still starting. Wait a moment, then try again.','error');return}
             FaceState.busy=true;
             if(btn)GeoSession.setButtonLoading(btn,true);
-            faceMsg('Reading your face…','info');
-            const read=await GeoFace.describe(canvas);
+            showLiveStage();
+            showPrompt(true,'Look straight at the camera with your whole face in view.',0);
+            faceMsg('Checking that you are a live person — follow the prompt on your camera.','info');
+            const live=await GeoFace.verifyLiveness(video,{onProgress:(p)=>{
+                showPrompt(true,p.hint,typeof p.progress==='number'?p.progress:0);
+            }});
+            if(!live.ok){
+                showPrompt(false);
+                FaceState.busy=false;
+                if(btn)GeoSession.setButtonLoading(btn,false);
+                faceMsg(GeoFace.failureMessage(live.reason),'error');
+                return;
+            }
+            // Liveness passed: freeze the frame so the worker sees exactly what was captured.
+            e.canvas.width=video.videoWidth;
+            e.canvas.height=video.videoHeight;
+            e.canvas.getContext('2d').drawImage(video,0,0,e.canvas.width,e.canvas.height);
+            showCapturedStage(e.canvas.toDataURL('image/jpeg',0.82));
+            showPrompt(false);
+            showVerifying(true,'Verifying your identity…');
+            faceMsg('Liveness confirmed. Verifying your identity…','info');
+            const read=await GeoFace.describe(e.canvas);
             if(!read.ok){
+                showVerifying(false);
+                showLiveStage();
                 FaceState.busy=false;
                 if(btn)GeoSession.setButtonLoading(btn,false);
                 faceMsg(GeoFace.failureMessage(read.reason),'error');
                 return;
             }
-            faceMsg('Checking with the server…','info');
             await submitFace(read.descriptor,btn);
         }
 
@@ -172,11 +244,13 @@
                     window.location.href='worker.php';
                     return;
                 }
+                showVerifying(false);
+                showLiveStage();
                 // The face was cleared between the two steps: switch to enrolling it now.
                 if(j&&j.mode==='enroll'){
                     FaceState.mode='enroll';
                     FaceState.busy=false;
-                    if(btn){GeoSession.setButtonLoading(btn,false);btn.textContent='Capture & continue';}
+                    if(btn){GeoSession.setButtonLoading(btn,false);btn.textContent='Set up my face';}
                     faceMsg('Your face is not on file yet. Set it up now.','info');
                     return;
                 }
@@ -186,6 +260,8 @@
                 faceMsg((j.error||'Face check failed')+extra,'error');
                 if(j.challenge_expired){setTimeout(()=>window.location.reload(),1800);}
             }catch(e){
+                showVerifying(false);
+                showLiveStage();
                 FaceState.busy=false;
                 if(btn)GeoSession.setButtonLoading(btn,false);
                 faceMsg('Network error while checking your face. Try again.','error');
@@ -196,6 +272,9 @@
             stopCamera();
             FaceState.challenge=null;
             FaceState.busy=false;
+            showVerifying(false);
+            showPrompt(false);
+            showLiveStage();
             document.getElementById('faceStep').style.display='none';
             document.getElementById('credsStep').style.display='block';
             document.getElementById('headerSub').textContent='Access your attendance';
@@ -223,10 +302,21 @@
             </div>
             <div id="faceStep" style="display:none">
                 <div id="faceMsg" class="message"></div>
-                <div class="face-stage"><video id="faceVideo" autoplay playsinline muted></video></div>
+                <div class="face-stage">
+                    <video id="faceVideo" class="show" autoplay playsinline muted></video>
+                    <img id="faceShot" alt="Captured photo">
+                    <div class="face-prompt" id="facePrompt">
+                        <span id="facePromptText"></span>
+                        <span class="face-progress"><i id="faceProgressBar"></i></span>
+                    </div>
+                    <div class="face-overlay" id="faceOverlay">
+                        <span class="spinner"></span>
+                        <span id="faceOverlayText">Verifying…</span>
+                    </div>
+                </div>
                 <canvas id="faceCanvas" hidden></canvas>
                 <p class="face-note">Your photo is read on this device — only the face data is sent.</p>
-                <button class="btn" id="faceBtn" type="button" onclick="captureFace(this)">Capture &amp; continue</button>
+                <button class="btn" id="faceBtn" type="button" onclick="runFaceCheck(this)">Verify my face</button>
                 <button class="btn ghost" id="faceCancelBtn" type="button" onclick="cancelFaceStep()">Cancel</button>
             </div>
         </div>

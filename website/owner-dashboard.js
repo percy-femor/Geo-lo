@@ -108,6 +108,7 @@ class SuperDashboard {
             this.createOrganization();
         });
         document.getElementById('refreshOrgsBtn')?.addEventListener('click', () => this.loadOrganizations(true));
+        document.getElementById('runPlanSweepBtn')?.addEventListener('click', () => this.runPlanSweep());
         document.getElementById('refreshOnboardingBtn')?.addEventListener('click', () => this.loadOnboarding(true));
         document.getElementById('clearOrgLinkBtn')?.addEventListener('click', () => this.clearOrgLink());
         document.getElementById('adminForm')?.addEventListener('submit', (e) => {
@@ -363,11 +364,53 @@ class SuperDashboard {
         }
     }
 
+    // Runs the billing check on demand. The automatic sweep only rides on authenticated
+    // traffic, so an organization nobody signs into would otherwise never be reminded.
+    async runPlanSweep() {
+        const ok = await this.confirmDialog({
+            title: 'Send plan reminders now?',
+            message: 'Geo-Lo checks every paid plan and emails the organizations whose plan is running out, sitting in its grace period, or due to drop to Free. Reminders already sent are not repeated.',
+            confirmText: 'Send reminders',
+            danger: false
+        });
+        if (!ok) return;
+        const btn = document.getElementById('runPlanSweepBtn');
+        if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
+        try {
+            const result = await this.request('super.php', {
+                method: 'POST',
+                body: JSON.stringify({ action: 'run_plan_sweep' })
+            });
+            this.toast(result.message || 'Plan check complete.', 'success', 'Plan reminders');
+            await this.loadOrganizations();
+        } catch (error) {
+            this.toast(error.message, 'error', 'Plan reminders');
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'Send plan reminders'; }
+        }
+    }
+
+    // How long a paid plan still has to run. Free plans never lapse, so they show a dash.
+    planExpiryBadge(o) {
+        if (!o.plan_expires_at) return '<span class="badge badge-muted">—</span>';
+        const date = new Date(String(o.plan_expires_at).replace(' ', 'T'));
+        const label = isNaN(date.getTime()) ? String(o.plan_expires_at) : date.toLocaleDateString();
+        let cls = 'badge-ok';
+        let suffix = '';
+        if (o.plan_expired) {
+            cls = o.plan_in_grace ? 'badge-warn' : 'badge-off';
+            suffix = o.plan_in_grace ? ' · grace' : ' · lapsed';
+        } else if (o.plan_days_left !== null && o.plan_days_left <= 7) {
+            cls = 'badge-warn';
+        }
+        return `<span class="badge ${cls}">${this.escapeHtml(label + suffix)}</span>`;
+    }
+
     displayOrganizations(rows) {
         const tbody = document.querySelector('#orgsTable tbody');
         if (!tbody) return;
         if (!rows.length) {
-            tbody.innerHTML = `<tr><td colspan="7">${this.emptyState('No organizations', 'Hook a company onto Geo-Lo to get started.')}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="8">${this.emptyState('No organizations', 'Hook a company onto Geo-Lo to get started.')}</td></tr>`;
             return;
         }
         tbody.innerHTML = rows.map((o) => {
@@ -376,6 +419,7 @@ class SuperDashboard {
                 <tr>
                     <td>${this.escapeHtml(o.name)}<div class="feed-meta">${this.escapeHtml(o.contact_email || o.notes || '')}</div><div class="feed-meta">${o.admin_name ? 'Admin: ' + this.escapeHtml(o.admin_name) : 'No admin yet'}</div></td>
                     <td><span class="badge badge-muted">${this.escapeHtml(o.plan_name || '—')}</span></td>
+                    <td>${this.planExpiryBadge(o)}</td>
                     <td>${this.escapeHtml(o.admin_count || 0)}</td>
                     <td>${this.escapeHtml(o.worker_count || 0)}</td>
                     <td>${this.escapeHtml(o.location_count || 0)}</td>
@@ -443,7 +487,7 @@ class SuperDashboard {
     }
 
     // Edit an organization's own details plus the admin account its login needs.
-    // Its plan comes from the onboarding request and is changed elsewhere.
+    // The plan starts from the onboarding request and can be changed here.
     openEditOrg(id) {
         const org = (this.organizations || []).find((o) => Number(o.id) === Number(id));
         if (!org) return;
@@ -452,6 +496,22 @@ class SuperDashboard {
         document.getElementById('editOrgEmail').value = org.contact_email || '';
         document.getElementById('editOrgPhone').value = org.phone || '';
         document.getElementById('editOrgNotes').value = org.notes || '';
+        document.getElementById('editOrgPlan').value = org.plan || 'free';
+        // Renewing is opt-in: the select starts at "leave as is" so opening the modal and
+        // saving never quietly pushes a plan's end date out.
+        document.getElementById('editOrgRenew').value = '0';
+        const expiryHint = document.getElementById('editOrgExpiryHint');
+        if (expiryHint) {
+            if (org.plan_expires_at) {
+                const when = new Date(String(org.plan_expires_at).replace(' ', 'T'));
+                const label = isNaN(when.getTime()) ? org.plan_expires_at : when.toLocaleDateString();
+                expiryHint.textContent = org.plan_expired
+                    ? `This plan ended on ${label}${org.plan_in_grace ? ' and is inside its grace period.' : ' and has lapsed.'}`
+                    : `Current plan runs until ${label}.`;
+            } else {
+                expiryHint.textContent = 'This plan does not expire.';
+            }
+        }
         // The admin signs in with this name, so let the owner see and fix it here.
         document.getElementById('editOrgAdminId').value = org.admin_id || '';
         document.getElementById('editOrgAdminName').value = org.admin_name || '';
@@ -485,6 +545,8 @@ class SuperDashboard {
                     contact_email: document.getElementById('editOrgEmail')?.value.trim(),
                     phone: document.getElementById('editOrgPhone')?.value.trim(),
                     notes: document.getElementById('editOrgNotes')?.value.trim(),
+                    plan: document.getElementById('editOrgPlan')?.value,
+                    renew_months: Number(document.getElementById('editOrgRenew')?.value || 0),
                     admin_id: Number(document.getElementById('editOrgAdminId')?.value || 0),
                     admin_name: document.getElementById('editOrgAdminName')?.value.trim(),
                     admin_email: document.getElementById('editOrgAdminEmail')?.value.trim(),

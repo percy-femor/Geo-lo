@@ -421,7 +421,7 @@
                 <h3 class="font-display text-4xl md:text-5xl font-bold mb-6">Simple plans that <br>scale with you.</h3>
                 <p class="text-lg text-gray-400">Start free, upgrade when your team grows. Billed monthly in GHS — cancel anytime.</p>
             </div>
-            <div id="pricing-grid" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-6 max-w-6xl mx-auto"></div>
+            <div id="pricing-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 max-w-5xl mx-auto"></div>
         </div>
     </section>
 
@@ -754,18 +754,19 @@
         const PLANS = {
             free: {
                 name: 'Free', price: 0, tagline: 'Get started',
-                features: ['Up to 10 workers', '1 work site', 'Polygon geofencing', 'Basic attendance reports', 'Email support']
+                features: ['Up to 10 workers', '1 work site', 'Polygon geofencing', 'Face verification & liveness', 'Basic attendance reports', 'Email support']
             },
             pro: {
                 name: 'Pro', price: 100, tagline: 'For growing teams', popular: true,
-                features: ['Up to 100 workers', '5 work sites', 'Face verification & device binding', 'GPS sanity checks', 'Payroll exports (CSV / Excel)', 'Priority email support']
+                features: ['Up to 100 workers', '5 work sites', 'Up to 3 admins', 'Everything in Free', 'Payroll exports (CSV)', 'Anomaly alerts & audit log']
             },
             ultra: {
                 name: 'Ultra', price: 300, tagline: 'For large organizations',
-                features: ['Unlimited workers', 'Unlimited work sites', 'Everything in Pro', 'Multi-tenant console & RBAC', 'Anomaly alerts & audit logs', 'Dedicated support']
+                features: ['Unlimited workers', 'Unlimited work sites', 'Unlimited admins', 'Everything in Pro', 'Dedicated support', 'Early access to new features']
             },
+            // Not a product tier: a GHS 3 live-payment smoke test, so it stays out of the pricing grid.
             test: {
-                name: 'Test', price: 3, tagline: 'Verify a live payment',
+                name: 'Test', price: 3, tagline: 'Verify a live payment', hidden: true,
                 features: ['Live Paystack checkout', 'End-to-end payment test', 'No commitment', 'Upgrade to any plan anytime']
             }
         };
@@ -776,7 +777,7 @@
         function renderPricing() {
             const grid = document.getElementById('pricing-grid');
             if (!grid) return;
-            grid.innerHTML = Object.keys(PLANS).map((key) => {
+            grid.innerHTML = Object.keys(PLANS).filter((key) => !PLANS[key].hidden).map((key) => {
                 const plan = PLANS[key];
                 const featured = !!plan.popular;
                 const features = plan.features.map((f) =>

@@ -1046,6 +1046,10 @@ class AdminDashboard {
             this.animateCount(document.getElementById('checkedInToday'), Array.isArray(attendance) ? attendance.length : 0);
             this.animateCount(document.getElementById('totalLocations'), Array.isArray(locations) ? locations.length : 0);
             this.animateCount(document.getElementById('onSiteNow'), live?.counts?.on_site || 0);
+            this.renderPlanChip({
+                workers: Array.isArray(workers) ? workers.length : 0,
+                sites: Array.isArray(locations) ? locations.length : 0
+            });
             this.renderLiveBoard(live);
             this.displayTodayActivity(Array.isArray(attendance) ? attendance : []);
             if (notify) this.toast('Dashboard updated.', 'success');
@@ -1055,6 +1059,70 @@ class AdminDashboard {
                 activity.innerHTML = this.emptyState('Could not load activity', error.message);
             }
             this.toast(error.message, 'error', 'Dashboard');
+        }
+    }
+
+    // The header chip shows the plan and how much of its allowance is in use, so an admin
+    // sees the ceiling before they hit it.
+    renderPlanChip(usage) {
+        const chip = document.getElementById('planChip');
+        if (!chip) return;
+        const user = GeoSession.getUser();
+        if (!user || !user.plan_name) { chip.hidden = true; return; }
+
+        const limits = user.plan_limits || {};
+        const parts = [];
+        let atLimit = false;
+        [['workers', 'workers', usage.workers], ['sites', 'sites', usage.sites]].forEach(([key, label, used]) => {
+            const limit = typeof limits[key] === 'number' ? limits[key] : -1;
+            if (limit < 0) {
+                parts.push(`${used} ${label}`);
+                return;
+            }
+            parts.push(`${used}/${limit} ${label}`);
+            if (used >= limit) atLimit = true;
+        });
+
+        // A paid plan with an end date shows how long is left, so the renewal is never a
+        // surprise. Free plans (and plans granted by hand) have no expiry and show nothing.
+        const status = user.plan_status || null;
+        let renewalNote = '';
+        let expiryWarn = false;
+        if (status && status.expires_at) {
+            const when = new Date(String(status.expires_at).replace(' ', 'T'));
+            const on = isNaN(when.getTime()) ? status.expires_at : when.toLocaleDateString();
+            if (status.expired) {
+                renewalNote = status.in_grace ? ` · grace until ${on}` : ' · plan lapsed';
+                expiryWarn = true;
+            } else if (typeof status.days_left === 'number' && status.days_left <= 14) {
+                renewalNote = ` · renews ${on}`;
+                expiryWarn = status.days_left <= 7;
+            }
+        }
+
+        const label = document.getElementById('planChipLabel');
+        const usageEl = document.getElementById('planChipUsage');
+        if (label) label.textContent = `${user.plan_name} plan`;
+        if (usageEl) {
+            usageEl.textContent = parts.join(' · ') + renewalNote;
+            usageEl.classList.toggle('warn', atLimit || expiryWarn);
+        }
+        const upgrade = document.getElementById('planUpgrade');
+        if (upgrade) {
+            upgrade.hidden = !(atLimit || expiryWarn);
+            upgrade.href = GeoSession.siteUrl('index.html') + '#pricing';
+        }
+        chip.title = atLimit
+            ? 'You have reached your plan limit. Upgrade to add more.'
+            : (expiryWarn ? 'Your plan is running out. Renew to keep your allowance.' : 'Your current plan and usage');
+        chip.hidden = false;
+
+        // Alerts are a paid feature, so hide the chip rather than let it fail silently.
+        const alertChip = document.getElementById('alertChip');
+        if (alertChip) {
+            const hasAlerts = (user.plan_features || {}).alerts !== false;
+            alertChip.hidden = !hasAlerts;
+            if (!hasAlerts) alertChip.title = 'Alerts are not included in your plan. Upgrade to enable them.';
         }
     }
 

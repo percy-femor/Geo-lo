@@ -10,6 +10,7 @@ Geo-Lo is multi-tenant. The **Geo-Lo owner** (super admin) hooks organizations o
 - Organization admin console for workers, locations, shifts, and payroll
 - Worker login with organization name, email and PIN, plus device binding
 - Mandatory face recognition: a worker enrolls their face on first sign-in (before any session is issued) and must pass a face match on every subsequent login
+- Liveness check before every capture: the worker must turn their head as prompted, so a printed photo or a frozen screen cannot pass; the captured frame is shown while the face is verified
 - Geofenced check-in and check-out (both refused outside the work area), with a per-shift cut-off that closes check-in once the day's period has ended, plus GPS accuracy and travel checks
 - In-browser face recognition on check-in and login via `face-api.js` (128-D embeddings; only the numeric descriptor reaches the server, never the image)
 - Shifts with lateness, absence, overtime, and grace periods
@@ -53,6 +54,42 @@ company chose, and the request is linked to the new organization.
 The contact and first-admin emails must be free: an address already held by a worker,
 an admin or an earlier onboarding request is refused before the payment sheet opens,
 so the same inbox cannot register twice.
+
+## Plans, renewal and expiry
+
+Every organization sits on a plan (Free, Pro, Ultra, plus Test — a live-payment smoke
+test that behaves like Free). `api/plans.php` is the single source of truth: it holds the
+seat and site caps and the feature switches, and the server refuses a create or a report
+the plan does not allow. The customer-facing wording lives in `website/index.html`.
+
+Free never lapses. A paid plan carries a `plan_expires_at` date on the organization:
+
+- **Reminders** go to the organization's contact address and its active admins 7, 3 and 1
+  days before the plan ends, and once more when it lapses.
+- **Grace period.** For 3 days past the end date everything still works, so a payment that
+  is a day or two late does not lock a team out.
+- **Downgrade.** After the grace period the organization drops to Free. Nothing is deleted —
+  the records stay, and only creates past the Free limits are refused. Renewing restores the
+  plan at once.
+
+There is no scheduler on the free Render deployment, so the check runs lazily: the first
+authenticated request each hour sweeps the organizations (`requireAuth()` →
+`geoloSweepPlans()`), throttled through a marker in `schema_meta`. That means a dormant
+organization — one nobody signs into — would get its reminders late or not at all, so the
+Geo-Lo owner also has a **Send plan reminders** button in the owner console. It runs the
+same sweep immediately (`geoloSweepPlans($db, true)`), ignoring the throttle but still
+honouring which reminders were already sent, so running it never double-emails an active
+organization. The action is recorded in the audit log.
+
+The Geo-Lo owner changes a plan and renews it from the owner console. Each renewal pushes
+the end date out by whole months, counting from whichever is later — today, or the day the
+paid period already ends — so renewing early never loses paid time.
+
+**Paystack webhook.** Point Paystack's webhook URL at `https://<host>/api/paystack_webhook.php`
+(Settings → API Keys & Webhooks). The endpoint verifies the `x-paystack-signature` HMAC
+(SHA-512 with `PAYSTACK_SECRET_KEY`), records each reference once in `payment_events` so a
+retried delivery cannot extend a plan twice, and on `charge.success` renews the matching
+organization by a month and emails a receipt.
 
 ## Installation
 

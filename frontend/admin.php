@@ -21,7 +21,9 @@ if (!$session || $session['role'] !== 'admin') {
 }
 
 $stmt = $db->prepare("SELECT a.id, a.name, a.email, a.privilege, a.is_active, a.organization_id, a.must_change_password,
-        o.name AS organization_name, o.is_active AS organization_active
+        o.name AS organization_name, o.is_active AS organization_active,
+        o.plan AS organization_plan, o.plan_name AS organization_plan_name,
+        o.plan_expires_at AS organization_plan_expires_at
     FROM admins a LEFT JOIN organizations o ON o.id = a.organization_id
     WHERE a.id = ? AND COALESCE(a.is_active, 1) = 1 LIMIT 1");
 $stmt->execute([$session['user_id']]);

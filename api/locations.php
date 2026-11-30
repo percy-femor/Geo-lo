@@ -50,6 +50,8 @@ try {
                 sendResponse(["error" => "Missing required field: latitude"], 400);
             }
 
+            // The plan caps how many work sites the organization may hold.
+            assertPlanCapacity($db, $session, 'sites', 'work site');
             if (!empty($data['is_default'])) {
                 $db->prepare("UPDATE locations SET is_default = 0 WHERE organization_id = ?")->execute([$oid]);
             }
