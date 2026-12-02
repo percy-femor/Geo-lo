@@ -274,6 +274,7 @@
             color: var(--text);
             font-size: 0.8rem;
             font-weight: 500;
+            white-space: nowrap;
         }
 
         .toggle { cursor: pointer; transition: transform 0.2s var(--ease), background 0.2s; }
@@ -877,7 +878,7 @@
 
 <body class="admin-pending light">
     <script src="session.js?v=20261107a"></script>
-    <script src="pwa.js?v=20261202a"></script>
+    <script src="pwa.js?v=20261202b"></script>
     <script>
         if (localStorage.getItem('geo_role') === 'worker') {
             location.replace('admin-login.html?denied=1');
@@ -956,6 +957,7 @@
                     </div>
                     <div class="toggle" id="themeToggle">Theme</div>
                     <div class="toggle" id="logoutBtn">Log out</div>
+                    <div class="toggle" id="installAppBtn" data-install-app>Download app</div>
                 </div>
             </header>
 

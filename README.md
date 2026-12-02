@@ -94,7 +94,8 @@ organization by a month and emails a receipt.
 ## Installable app (PWA)
 
 The worker check-in page and the organization-admin console install as standalone
-apps. A single endpoint serves two manifests — `frontend/manifest.php?app=worker`
+apps. Workers and admins start the install from the **Download app** item in the top
+menu. A single endpoint serves two manifests — `frontend/manifest.php?app=worker`
 and `?app=admin` — so each install keeps its own name, icon and launch screen.
 `frontend/sw.js` caches the app shell (scripts, icons, the login pages) and falls
 back to `offline.html` when a navigation has no connection. Everything under
