@@ -67,6 +67,25 @@
             border: 1px solid rgba(147, 179, 165, 0.15);
         }
 
+        /* The mobile dropdown sits over the hero, so it needs a solid backing instead of the
+           translucent .glass — otherwise the hero's glow and grid show through the links. */
+        .mobile-menu {
+            background: rgba(8, 26, 19, 0.98);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border-top: 1px solid rgba(147, 179, 165, 0.18);
+            box-shadow: 0 24px 48px rgba(0, 0, 0, 0.55);
+            max-height: calc(100vh - 5rem);
+            overflow-y: auto;
+        }
+
+        /* While the dropdown is open the header goes opaque too, so the two read as one panel
+           rather than a floating bar over a see-through sheet. */
+        .nav-open {
+            background: rgba(15, 35, 26, 0.98) !important;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+        }
+
         .text-gradient {
             background: linear-gradient(to right, #34d399, #10b981, #059669);
             -webkit-background-clip: text;
@@ -179,18 +198,18 @@
         </div>
         
         <!-- Mobile Menu -->
-        <div id="mobile-menu" class="hidden md:hidden glass border-t border-white/5 absolute w-full">
+        <div id="mobile-menu" class="hidden md:hidden mobile-menu absolute w-full">
             <div class="px-4 pt-2 pb-6 space-y-2">
-                <a href="#features" class="block px-3 py-2 text-base font-medium text-gray-300 hover:text-white">Features</a>
-                <a href="#pricing" class="block px-3 py-2 text-base font-medium text-gray-300 hover:text-white">Pricing</a>
-                <a href="#how-it-works" class="block px-3 py-2 text-base font-medium text-gray-300 hover:text-white">How it Works</a>
-                <a href="#companies" class="block px-3 py-2 text-base font-medium text-gray-300 hover:text-white">Clients</a>
-                <a href="#security" class="block px-3 py-2 text-base font-medium text-gray-300 hover:text-white">Security</a>
+                <a href="#features" class="block px-3 py-2.5 rounded-lg text-base font-medium text-gray-100 hover:text-white hover:bg-white/5 transition-colors">Features</a>
+                <a href="#pricing" class="block px-3 py-2.5 rounded-lg text-base font-medium text-gray-100 hover:text-white hover:bg-white/5 transition-colors">Pricing</a>
+                <a href="#how-it-works" class="block px-3 py-2.5 rounded-lg text-base font-medium text-gray-100 hover:text-white hover:bg-white/5 transition-colors">How it Works</a>
+                <a href="#companies" class="block px-3 py-2.5 rounded-lg text-base font-medium text-gray-100 hover:text-white hover:bg-white/5 transition-colors">Clients</a>
+                <a href="#security" class="block px-3 py-2.5 rounded-lg text-base font-medium text-gray-100 hover:text-white hover:bg-white/5 transition-colors">Security</a>
                 <div class="mt-4 pt-4 border-t border-white/10 flex flex-col gap-3">
-                    <p class="px-3 text-xs font-semibold uppercase tracking-wider text-gray-500">Login</p>
-                    <a data-app-link="admin-login.html" href="#" class="block px-3 py-2 text-base font-medium text-gray-300 hover:text-white">Organization admin</a>
-                    <a data-app-link="login.html" href="#" class="block px-3 py-2 text-base font-medium text-gray-300 hover:text-white">Worker</a>
-                    <button type="button" data-get-started class="block w-full text-center px-4 py-2 text-sm font-semibold text-brand-950 bg-brand-400 hover:bg-brand-500 rounded-lg transition-colors">Get Started</button>
+                    <p class="px-3 text-xs font-semibold uppercase tracking-wider text-gray-400">Login</p>
+                    <a data-app-link="admin-login.html" href="#" class="block px-3 py-2.5 rounded-lg text-base font-medium text-gray-100 hover:text-white hover:bg-white/5 transition-colors">Organization admin</a>
+                    <a data-app-link="login.html" href="#" class="block px-3 py-2.5 rounded-lg text-base font-medium text-gray-100 hover:text-white hover:bg-white/5 transition-colors">Worker</a>
+                    <button type="button" data-get-started class="block w-full text-center px-4 py-2.5 text-sm font-semibold text-brand-950 bg-brand-400 hover:bg-brand-500 rounded-lg transition-colors">Get Started</button>
                 </div>
             </div>
         </div>
@@ -718,13 +737,21 @@
         // Mobile Menu Toggle
         const btn = document.getElementById('mobile-menu-btn');
         const menu = document.getElementById('mobile-menu');
+        const navbar = document.getElementById('navbar');
 
-        btn.addEventListener('click', () => {
-            menu.classList.toggle('hidden');
+        const setMenuOpen = (open) => {
+            menu.classList.toggle('hidden', !open);
+            navbar.classList.toggle('nav-open', open);
+        };
+
+        btn.addEventListener('click', () => setMenuOpen(menu.classList.contains('hidden')));
+        // Anchor links do not reload the page, so close the panel on tap or it stays open
+        // covering the section the visitor just jumped to.
+        menu.addEventListener('click', (e) => {
+            if (e.target.closest('a')) setMenuOpen(false);
         });
 
         // Navbar scroll effect
-        const navbar = document.getElementById('navbar');
         window.addEventListener('scroll', () => {
             if (window.scrollY > 20) {
                 navbar.classList.add('shadow-lg', 'bg-surface/90');
@@ -918,7 +945,7 @@
             modal.classList.remove('hidden');
             modal.classList.add('flex');
             document.body.style.overflow = 'hidden';
-            menu.classList.add('hidden');
+            setMenuOpen(false);
         }
 
         function closeModal() {

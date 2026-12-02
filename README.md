@@ -91,6 +91,20 @@ paid period already ends — so renewing early never loses paid time.
 retried delivery cannot extend a plan twice, and on `charge.success` renews the matching
 organization by a month and emails a receipt.
 
+## Installable app (PWA)
+
+The worker check-in page and the organization-admin console install as standalone
+apps. A single endpoint serves two manifests — `frontend/manifest.php?app=worker`
+and `?app=admin` — so each install keeps its own name, icon and launch screen.
+`frontend/sw.js` caches the app shell (scripts, icons, the login pages) and falls
+back to `offline.html` when a navigation has no connection. Everything under
+`/api/` is deliberately left out of the cache, so attendance, face and session
+data are always live.
+
+Requirements: icons live in `frontend/icons/`, and installation needs **HTTPS**
+(or `localhost`) — browsers only offer it in a secure context. There is no build
+step; edit the files and bump the `?v=` query on the script tag to bust caches.
+
 ## Installation
 
 1. Create MySQL database `geo_lo` and import `database/schema.sql` (optional if tables already exist — the API also creates missing tables on first request).

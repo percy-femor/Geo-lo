@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#10b981">
+    <title>Geo-Lo • Offline</title>
+    <link rel="icon" href="icons/icon-192.png">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap"
+        rel="stylesheet">
+    <style>
+        :root { --bg:#071a13; --muted:#93b3a5; --text:#e6f2ec; --primary:#10b981 }
+        * { margin:0; padding:0; box-sizing:border-box }
+        body {
+            font-family:'Poppins',sans-serif;
+            min-height:100vh; padding:24px;
+            display:flex; align-items:center; justify-content:center; text-align:center;
+            color:var(--text);
+            background:radial-gradient(1200px 600px at 10% 10%,#0b3b2a 0%,var(--bg) 42%),radial-gradient(800px 400px at 90% 10%,#064e3b 0%,transparent 45%);
+        }
+        .card {
+            width:100%; max-width:380px;
+            background:rgba(15,35,26,0.85);
+            border:1px solid rgba(147,179,165,0.18);
+            border-radius:18px; padding:36px 26px;
+            box-shadow:0 20px 40px rgba(2,20,12,0.5);
+        }
+        .mark {
+            width:64px; height:64px; margin:0 auto 18px; border-radius:20px;
+            display:flex; align-items:center; justify-content:center;
+            font-size:30px; font-weight:700; color:#fff;
+            background:linear-gradient(135deg,#10b981,#059669);
+            box-shadow:0 12px 26px rgba(5,150,105,0.45);
+        }
+        h1 { font-size:20px; margin-bottom:10px }
+        p { font-size:14px; color:var(--muted); line-height:1.6; margin-bottom:22px }
+        button {
+            width:100%; padding:14px; border:none; border-radius:14px;
+            font-size:15px; font-weight:700; cursor:pointer;
+            background:var(--primary); color:#fff;
+        }
+        button:active { transform:scale(.98) }
+    </style>
+</head>
+
+<body>
+    <div class="card">
+        <div class="mark">G</div>
+        <h1>You're offline</h1>
+        <p>Geo-Lo needs a connection to check you in and load live attendance data. Reconnect and try again.</p>
+        <button type="button" onclick="location.reload()">Retry</button>
+    </div>
+</body>
+
+</html>
