@@ -103,8 +103,12 @@ back to `offline.html` when a navigation has no connection. Everything under
 data are always live.
 
 Requirements: icons live in `frontend/icons/`, and installation needs **HTTPS**
-(or `localhost`) — browsers only offer it in a secure context. There is no build
-step; edit the files and bump the `?v=` query on the script tag to bust caches.
+(or `localhost`) — browsers only offer it in a secure context, so a phone hitting
+your machine over `http://<lan-ip>` cannot install. Deploy over HTTPS (Render
+already is), or use an HTTPS tunnel for local device testing. **iOS never installs
+from a button** — Safari has no programmatic install, so the menu item there only
+shows the Share → Add to Home Screen steps. There is no build step; edit the files
+and bump the `?v=` query on the script tag to bust caches.
 
 ## Installation
 
