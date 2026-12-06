@@ -15,9 +15,13 @@
     'use strict';
 
     var VERSION = '1.7.15';
-    var BASE = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@' + VERSION + '/';
-    var SCRIPT_URL = BASE + 'dist/face-api.js';
-    var MODEL_URL = BASE + 'model/';
+    // Two independent CDNs for the same build. If the primary is blocked or unreachable
+    // (captive portal, regional block, flaky network), the loader falls back to the other
+    // before giving up — so a single CDN hiccup no longer kills face recognition.
+    var BASES = [
+        'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@' + VERSION + '/',
+        'https://unpkg.com/@vladmandic/face-api@' + VERSION + '/'
+    ];
 
     var MESSAGES = {
         no_face: 'No face detected. Look straight at the camera in good light and keep your whole face in the frame.',
@@ -30,32 +34,50 @@
 
     var modelsPromise = null;
 
-    function loadScript() {
+    function loadScript(base) {
         return new Promise(function (resolve, reject) {
             if (window.faceapi) { resolve(); return; }
             var script = document.createElement('script');
-            script.src = SCRIPT_URL;
+            script.src = base + 'dist/face-api.js';
             script.async = true;
             script.onload = function () {
                 window.faceapi ? resolve() : reject(new Error('face-api did not initialise'));
             };
-            script.onerror = function () { reject(new Error('Could not load the face engine')); };
+            script.onerror = function () { reject(new Error('Could not load the face engine from ' + base)); };
             document.head.appendChild(script);
         });
     }
 
-    // Models are heavy (a few MB), so they are fetched once and cached for the page.
+    // Loads the script and its three model shards from one CDN. Models are heavy
+    // (a few MB), so a successful load is remembered for the lifetime of the page.
+    function loadFromBase(base) {
+        return loadScript(base).then(function () {
+            var api = window.faceapi;
+            var modelUrl = base + 'model/';
+            return Promise.all([
+                api.nets.tinyFaceDetector.loadFromUri(modelUrl),
+                api.nets.faceLandmark68TinyNet.loadFromUri(modelUrl),
+                api.nets.faceRecognitionNet.loadFromUri(modelUrl)
+            ]);
+        });
+    }
+
     function loadModels() {
         if (modelsPromise) return modelsPromise;
-        modelsPromise = loadScript().then(function () {
-            var api = window.faceapi;
-            return Promise.all([
-                api.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
-                api.nets.faceLandmark68TinyNet.loadFromUri(MODEL_URL),
-                api.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
-            ]);
-        }).catch(function (error) {
+        // Try each CDN in turn; keep the last error so the caller (and the console) can
+        // see why every origin failed instead of a blanket "model_error".
+        function attempt(index) {
+            return loadFromBase(BASES[index]).catch(function (error) {
+                if (index < BASES.length - 1) {
+                    if (window.console && console.warn) console.warn('GeoFace: ' + BASES[index] + ' failed, trying the next CDN —', error && error.message);
+                    return attempt(index + 1);
+                }
+                throw error;
+            });
+        }
+        modelsPromise = attempt(0).catch(function (error) {
             modelsPromise = null; // allow a later retry
+            if (window.console && console.error) console.error('GeoFace: all CDNs failed —', error);
             throw error;
         });
         return modelsPromise;

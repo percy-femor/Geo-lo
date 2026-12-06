@@ -4,9 +4,8 @@
 // check-in page stay crisp on repeat visits and degrade gracefully offline.
 // Anything under /api/ is deliberately left untouched: attendance, face and
 // session data must always be live, never served from a cache.
-const VERSION = 'geolo-v2';
+const VERSION = 'geolo-v3';
 const SHELL_CACHE = VERSION + '-shell';
-const RUNTIME_CACHE = VERSION + '-runtime';
 const OFFLINE_URL = 'offline.html';
 
 // Relative to this file, so the same list works at /app/ and /Geo-lo/frontend/.
@@ -40,7 +39,7 @@ self.addEventListener('activate', (event) => {
     event.waitUntil(
         caches.keys().then((keys) => Promise.all(
             keys
-                .filter((key) => key !== SHELL_CACHE && key !== RUNTIME_CACHE)
+                .filter((key) => key !== SHELL_CACHE)
                 .map((key) => caches.delete(key))
         )).then(() => self.clients.claim())
     );
@@ -59,11 +58,11 @@ self.addEventListener('fetch', (event) => {
     // Live data (auth, attendance, face) — never cached.
     if (url.pathname.indexOf('/api/') !== -1) return;
 
-    // Cross-origin assets (Google Fonts, Leaflet CDN): cache-first, best effort.
-    if (url.origin !== self.location.origin) {
-        event.respondWith(staleWhileRevalidate(request, RUNTIME_CACHE));
-        return;
-    }
+    // Cross-origin assets (Google Fonts, the face-api CDN): never intercepted.
+    // Letting the browser fetch these directly keeps a stale/opaque copy of the
+    // face engine from ever being pinned in a cache, which is what stopped face
+    // recognition from starting. The browser's own HTTP cache handles them fine.
+    if (url.origin !== self.location.origin) return;
 
     // Same-origin navigations: always try the network, fall back to a cached
     // page then the offline notice.
@@ -87,18 +86,6 @@ async function cacheFirst(request) {
     } catch (e) {
         return new Response('', { status: 504, statusText: 'Offline' });
     }
-}
-
-async function staleWhileRevalidate(request, cacheName) {
-    const cache = await caches.open(cacheName);
-    const cached = await cache.match(request);
-    const network = fetch(request).then((response) => {
-        if (response && (response.ok || response.type === 'opaque')) {
-            cache.put(request, response.clone());
-        }
-        return response;
-    }).catch(() => null);
-    return cached || network || new Response('', { status: 504, statusText: 'Offline' });
 }
 
 async function networkFirstNavigate(request) {
