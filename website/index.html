@@ -4,7 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Geo-Lo | Trusted Geofenced Attendance</title>
-    
+
+    <!-- Icons -->
+    <link rel="icon" href="favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" href="favicon-32x32.png" sizes="32x32">
+    <link rel="icon" type="image/png" href="favicon-16x16.png" sizes="16x16">
+    <link rel="icon" type="image/png" href="favicon-192x192.png" sizes="192x192">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -438,7 +445,7 @@
             <div class="text-center max-w-3xl mx-auto mb-16" data-aos="fade-up">
                 <h2 class="text-brand-400 font-semibold tracking-wide uppercase text-sm mb-2">Billing</h2>
                 <h3 class="font-display text-4xl md:text-5xl font-bold mb-6">Simple plans that <br>scale with you.</h3>
-                <p class="text-lg text-gray-400">Start free, upgrade when your team grows. Billed monthly in GHS — cancel anytime.</p>
+                <p class="text-lg text-gray-400">Start free, upgrade when your team grows. Billed in GHS — pay monthly, or prepay 2 months or more and save 5%.</p>
             </div>
             <div id="pricing-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 max-w-5xl mx-auto"></div>
         </div>
@@ -652,6 +659,16 @@
                         <div id="plan-options" class="grid grid-cols-2 gap-2"></div>
                     </div>
 
+                    <!-- Billing period -->
+                    <div>
+                        <label for="billing-months" class="block text-sm font-medium text-gray-300 mb-2">Number of months <span class="text-brand-400">*</span></label>
+                        <div class="flex items-center gap-3 flex-wrap">
+                            <input id="billing-months" name="Months" type="number" min="1" max="60" step="1" value="1" inputmode="numeric" class="w-28 px-4 py-2.5 rounded-lg bg-white/5 border border-white/10 text-sm text-white focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition-colors">
+                            <span class="text-xs text-gray-400">Pay for any number of months. 2 months or more gets <span class="text-brand-300 font-medium">5% off</span> the total.</span>
+                        </div>
+                        <p id="billing-summary" class="text-xs text-gray-400 mt-2"></p>
+                    </div>
+
                     <div>
                         <label for="org-name" class="block text-sm font-medium text-gray-300 mb-1.5">Organization name <span class="text-brand-400">*</span></label>
                         <input id="org-name" name="Organization Name" type="text" autocomplete="organization" class="w-full px-4 py-2.5 rounded-lg bg-white/5 border border-white/10 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition-colors" placeholder="e.g. MoFA SRID">
@@ -800,6 +817,41 @@
 
         const planLabel = (plan) => (plan.price === 0 ? 'Free' : 'GHS ' + plan.price);
 
+        // A company pays for any whole number of months in one go (capped here and on
+        // the server). A term longer than a month earns a 5% discount off the total.
+        const MONTH_CAP = 60;
+        const DISCOUNT_RATE = 0.05;
+        const billingInput = document.getElementById('billing-months');
+        const billingSummary = document.getElementById('billing-summary');
+
+        function billingMonths() {
+            const raw = parseInt(billingInput && billingInput.value, 10);
+            if (!raw || raw < 1) return 1;
+            return raw > MONTH_CAP ? MONTH_CAP : raw;
+        }
+
+        function planDiscount(months) {
+            return months > 1 ? DISCOUNT_RATE : 0;
+        }
+
+        // Total to charge for <months> of <plan> (list price minus any discount).
+        function planTermTotal(plan, months) {
+            const list = plan.price * months;
+            return Math.round(list * (1 - planDiscount(months)) * 100) / 100;
+        }
+
+        function updateBillingSummary(plan, months, total) {
+            if (!billingSummary) return;
+            if (!plan || plan.price === 0) { billingSummary.textContent = ''; return; }
+            if (months > 1) {
+                const list = plan.price * months;
+                billingSummary.textContent = months + ' months — GHS ' + total.toFixed(2) +
+                    ' (5% off GHS ' + list.toFixed(2) + '). Your plan covers ' + months + ' months.';
+            } else {
+                billingSummary.textContent = '1 month — GHS ' + total.toFixed(2) + '. Your plan covers 1 month.';
+            }
+        }
+
         // Render the pricing / billing section cards
         function renderPricing() {
             const grid = document.getElementById('pricing-grid');
@@ -916,17 +968,37 @@
             setPaymentStatus('');
             setPaymentBadge(paymentVerified);
 
+            const months = billingMonths();
+            const total = planTermTotal(plan, months);
+
             if (plan.price === 0) {
                 paymentPlanLabel.textContent = 'Free plan — no payment required.';
                 payBtn.classList.add('hidden');
                 submitBtn.disabled = false;
             } else {
-                paymentPlanLabel.textContent = 'Pay ' + planLabel(plan) + ' to activate the ' + plan.name + ' plan.';
+                paymentPlanLabel.textContent = 'Pay GHS ' + total.toFixed(2) + ' for ' + months +
+                    ' month' + (months > 1 ? 's' : '') + ' of the ' + plan.name + ' plan.';
                 payBtn.classList.remove('hidden');
                 payBtn.disabled = false;
-                payBtn.textContent = 'Pay GHS ' + plan.price;
+                payBtn.textContent = 'Pay GHS ' + total.toFixed(2);
                 submitBtn.disabled = !paymentVerified;
             }
+            updateBillingSummary(plan, months, total);
+        }
+
+        // Changing the number of months changes the total, so a payment that was already
+        // verified no longer applies and the checkout must be redone.
+        if (billingInput) {
+            const syncMonths = () => {
+                const clamped = billingMonths();
+                if (String(clamped) !== billingInput.value) billingInput.value = clamped;
+                paymentVerified = false;
+                paymentReference = null;
+                paidAmount = 0;
+                selectPlan(selectedPlan, { reset: true });
+            };
+            billingInput.addEventListener('input', syncMonths);
+            billingInput.addEventListener('change', syncMonths);
         }
 
         function openModal(planKey) {
@@ -997,6 +1069,8 @@
         payBtn.addEventListener('click', async () => {
             const plan = PLANS[selectedPlan];
             if (!plan || plan.price === 0) return;
+            const months = billingMonths();
+            const total = planTermTotal(plan, months);
 
             const contactEmail = document.getElementById('contact-email');
             const phone = document.getElementById('phone');
@@ -1031,36 +1105,39 @@
                 key: PAYSTACK_PUBLIC_KEY,
                 email: contactEmail.value.trim(),
                 phone: phone.value.trim(),
-                amount: Math.round(plan.price * 100),
+                amount: Math.round(total * 100),
                 currency: PAYSTACK_CURRENCY,
                 channels: ['mobile_money', 'card'],
                 metadata: {
                     plan: selectedPlan,
                     plan_name: plan.name,
+                    months: months,
                     organization: document.getElementById('org-name').value.trim(),
                     custom_fields: [
                         { display_name: 'Plan', variable_name: 'plan', value: plan.name },
+                        { display_name: 'Months', variable_name: 'months', value: String(months) },
                         { display_name: 'Organization', variable_name: 'organization', value: document.getElementById('org-name').value.trim() }
                     ]
                 },
                 onSuccess: (transaction) => {
-                    verifyPayment(transaction.reference, plan);
+                    verifyPayment(transaction.reference, plan, months);
                 },
                 onCancel: () => {
                     payBtn.disabled = false;
-                    payBtn.textContent = 'Pay GHS ' + plan.price;
+                    payBtn.textContent = 'Pay GHS ' + total.toFixed(2);
                     setPaymentStatus('Checkout closed before payment was completed.', 'error');
                 },
                 onError: (error) => {
                     payBtn.disabled = false;
-                    payBtn.textContent = 'Pay GHS ' + plan.price;
+                    payBtn.textContent = 'Pay GHS ' + total.toFixed(2);
                     setPaymentStatus((error && error.message) || 'Payment failed. Please try again.', 'error');
                 }
             });
         });
 
         // Confirm the transaction with Paystack via our server before enabling submit
-        async function verifyPayment(reference, plan) {
+        async function verifyPayment(reference, plan, months) {
+            const expected = planTermTotal(plan, months);
             payBtn.disabled = true;
             payBtn.textContent = 'Verifying...';
             setPaymentStatus('Verifying your payment with Paystack...', 'success');
@@ -1069,11 +1146,11 @@
                 const res = await fetch(VERIFY_ENDPOINT, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-                    body: JSON.stringify({ reference: reference, plan: selectedPlan })
+                    body: JSON.stringify({ reference: reference, plan: selectedPlan, months: months })
                 });
                 const data = await res.json();
 
-                if (res.ok && data.status === 'success' && Number(data.amount) >= plan.price) {
+                if (res.ok && data.status === 'success' && Number(data.amount) + 0.001 >= expected) {
                     paymentVerified = true;
                     paymentReference = data.reference || reference;
                     paidAmount = Number(data.amount);
@@ -1086,7 +1163,7 @@
                     submitBtn.disabled = true;
                     setPaymentBadge(false);
                     payBtn.disabled = false;
-                    payBtn.textContent = 'Pay GHS ' + plan.price;
+                    payBtn.textContent = 'Pay GHS ' + expected.toFixed(2);
                     setPaymentStatus((data && data.message) || 'We could not verify this payment with Paystack.', 'error');
                 }
             } catch (err) {
@@ -1094,7 +1171,7 @@
                 submitBtn.disabled = true;
                 setPaymentBadge(false);
                 payBtn.disabled = false;
-                payBtn.textContent = 'Pay GHS ' + plan.price;
+                payBtn.textContent = 'Pay GHS ' + expected.toFixed(2);
                 setPaymentStatus('Could not reach the verification server. Make sure verify-payment.php is served (e.g. via XAMPP).', 'error');
             }
         }
@@ -1224,6 +1301,7 @@
                         admin_email: adminEmail.value.trim(),
                         description: notes.value.trim(),
                         plan: selectedPlan,
+                        months: billingMonths(),
                         reference: paymentReference || ''
                     })
                 });
@@ -1248,6 +1326,7 @@
                         'First Admin Email': adminEmail.value.trim(),
                         'Company Description': notes.value.trim(),
                         'Selected Plan': plan.name,
+                        'Months Paid For': plan.price > 0 ? billingMonths() : 0,
                         'Amount Paid (GHS)': paymentVerified ? paidAmount : 0,
                         'Payment Reference': paymentReference || 'N/A (free plan)',
                         botcheck: ''

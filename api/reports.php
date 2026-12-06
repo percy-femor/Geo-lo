@@ -112,10 +112,12 @@ try {
         if (!preg_match('/^\d{4}-\d{2}$/', $month)) sendResponse(["error" => "Invalid month"], 400);
         $workerId = (int)$session['user_id'];
 
-        $shiftStmt = $db->prepare("SELECT s.work_days FROM workers w LEFT JOIN shifts s ON s.id = w.shift_id WHERE w.id = ? LIMIT 1");
+        $shiftStmt = $db->prepare("SELECT w.organization_id, s.work_days FROM workers w LEFT JOIN shifts s ON s.id = w.shift_id WHERE w.id = ? LIMIT 1");
         $shiftStmt->execute([$workerId]);
-        $workDays = $shiftStmt->fetchColumn();
+        $workerRow = $shiftStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        $workDays = $workerRow['work_days'] ?? null;
         $days = $workDays ? array_map('intval', array_filter(explode(',', $workDays), 'strlen')) : [1, 2, 3, 4, 5];
+        $closures = orgClosedRanges($db, (int)($workerRow['organization_id'] ?? 0));
 
         $stmt = $db->prepare("
             SELECT DATE(check_in) AS day,
@@ -153,6 +155,8 @@ try {
         $absent = 0;
         for ($d = clone $monthStart; $d <= $limit; $d->modify('+1 day')) {
             if (!in_array((int)$d->format('w'), $days, true)) continue;
+            // A non-operating day is never scheduled and never an absence.
+            if (orgClosedDate($closures, $d->format('Y-m-d'))) continue;
             $scheduled++;
             if (empty($punched[$d->format('Y-m-d')])) $absent++;
         }
@@ -208,11 +212,14 @@ try {
         $presentIds = $presentStmt->fetchAll(PDO::FETCH_COLUMN);
         $dow = (int)date('w');
         $notArrived = [];
-        foreach ($workers as $worker) {
-            $days = $worker['work_days'] ? array_map('intval', explode(',', $worker['work_days'])) : [1,2,3,4,5];
-            if (!in_array($dow, $days, true)) continue;
-            if (in_array((string)$worker['id'], array_map('strval', $presentIds), true)) continue;
-            $notArrived[] = $worker;
+        // On a non-operating day nobody is expected, so the "not arrived" list is empty.
+        if (!isOrgClosedOn($db, $oid)) {
+            foreach ($workers as $worker) {
+                $days = $worker['work_days'] ? array_map('intval', explode(',', $worker['work_days'])) : [1,2,3,4,5];
+                if (!in_array($dow, $days, true)) continue;
+                if (in_array((string)$worker['id'], array_map('strval', $presentIds), true)) continue;
+                $notArrived[] = $worker;
+            }
         }
 
         sendResponse([
@@ -261,6 +268,7 @@ try {
         $absences = [];
         $periodStart = new DateTime($from);
         $periodEnd = new DateTime($to);
+        $closures = orgClosedRanges($db, $oid);
         $workerShiftsStmt = $db->prepare("SELECT w.id, w.name, s.work_days FROM workers w LEFT JOIN shifts s ON s.id = w.shift_id WHERE COALESCE(w.is_active,1)=1 AND w.organization_id = ?");
         $workerShiftsStmt->execute([$oid]);
         $workerShifts = $workerShiftsStmt->fetchAll(PDO::FETCH_ASSOC);
@@ -274,6 +282,8 @@ try {
             $days = $worker['work_days'] ? array_map('intval', explode(',', $worker['work_days'])) : [1,2,3,4,5];
             $absent = 0;
             for ($d = clone $periodStart; $d <= $periodEnd; $d->modify('+1 day')) {
+                // A non-operating day is never counted as an absence.
+                if (orgClosedDate($closures, $d->format('Y-m-d'))) continue;
                 if ((int)$d->format('w') === 0 || (int)$d->format('w') === 6) {
                     if (!in_array((int)$d->format('w'), $days, true)) continue;
                 } elseif (!in_array((int)$d->format('w'), $days, true)) continue;

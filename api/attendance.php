@@ -25,7 +25,7 @@ try {
         }
 
         $fingerprint = $data['device_fingerprint'] ?? null;
-        $stmt = $db->prepare("SELECT id, name, device_bound, device_fingerprint, require_face, organization_id FROM workers WHERE id = ? AND COALESCE(is_active, 1) = 1");
+        $stmt = $db->prepare("SELECT id, name, device_bound, device_fingerprint, require_face, organization_id, assigned_location_id FROM workers WHERE id = ? AND COALESCE(is_active, 1) = 1");
         $stmt->execute([$workerId]);
         $worker = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$worker) sendResponse(["error" => "Worker not found"], 401);
@@ -45,11 +45,23 @@ try {
 
         autoCloseMissedCheckouts($db, $workerId);
 
-        $stmt = $db->prepare("SELECT l.* FROM locations l
-            JOIN workers w ON w.organization_id = l.organization_id
-            WHERE w.id = ? AND l.is_active = 1");
-        $stmt->execute([$workerId]);
-        $locations = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        // A worker checks in at exactly one site. Multi-location organizations assign each
+        // worker a location at registration, so only that geofence is loaded here — a
+        // worker cannot punch at a colleague's site. A worker with no assignment (or whose
+        // site was removed) falls back to the organization's default location.
+        $orgIdValue = (int)($worker['organization_id'] ?? 0);
+        $locations = [];
+        $assignedLocationId = !empty($worker['assigned_location_id']) ? (int)$worker['assigned_location_id'] : null;
+        if ($assignedLocationId) {
+            $stmt = $db->prepare("SELECT l.* FROM locations l WHERE l.id = ? AND l.organization_id = ? AND l.is_active = 1");
+            $stmt->execute([$assignedLocationId, $orgIdValue]);
+            $locations = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        }
+        if (!$locations) {
+            $stmt = $db->prepare("SELECT l.* FROM locations l WHERE l.organization_id = ? AND l.is_active = 1 AND l.is_default = 1 ORDER BY l.id LIMIT 1");
+            $stmt->execute([$orgIdValue]);
+            $locations = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        }
 
         // Accuracy-aware tolerance: a fix is only as trustworthy as its reported accuracy.
         // Outdoors that is a few metres; indoors (Wi-Fi/cell triangulation) it can be tens of
@@ -96,10 +108,13 @@ try {
         }
 
         $shift = getWorkerShift($db, $workerId);
+        // The organization may be closed today (semester break, holiday). Check-in stays
+        // open on those days: the punch is never "late" and the hours count as optional.
+        $orgClosedToday = isOrgClosedOn($db, (int)($worker['organization_id'] ?? 0), date('Y-m-d'));
 
         if ($data['action'] === 'checkin') {
             $periodEnd = shiftPeriodEnd($shift);
-            if ($periodEnd !== null && time() > $periodEnd) {
+            if (!$orgClosedToday && $periodEnd !== null && time() > $periodEnd) {
                 logPunchAttempt($db, $workerId, 'checkin', $data, false, 'work period over');
                 sendResponse([
                     "success" => false,
@@ -146,7 +161,7 @@ try {
                 sendResponse(["error" => "You already have an open check-in. Check out first."], 400);
             }
 
-            $status = classifyAttendanceStatus($shift, date('Y-m-d H:i:s'));
+            $status = $orgClosedToday ? 'present' : classifyAttendanceStatus($shift, date('Y-m-d H:i:s'));
             $stmt = $db->prepare("INSERT INTO attendance (worker_id, organization_id, location_id, check_in, check_in_lat, check_in_lng, status, accuracy_meters, device_fingerprint) VALUES (?, ?, ?, NOW(), ?, ?, ?, ?, ?)");
             $stmt->execute([
                 $workerId,
@@ -183,7 +198,11 @@ try {
                 sendResponse(["error" => "No active check-in found"], 400);
             }
             $checkOutAt = date('Y-m-d H:i:s');
-            $overtime = computeOvertimeMinutes($shift, $attendance['check_in'], $checkOutAt);
+            // Work on a non-operating day is optional, so all of it counts as overtime.
+            $dayClosed = isOrgClosedOn($db, (int)($attendance['organization_id'] ?? 0), date('Y-m-d', strtotime($attendance['check_in'])));
+            $overtime = $dayClosed
+                ? max(0, (int)round((strtotime($checkOutAt) - strtotime($attendance['check_in'])) / 60))
+                : computeOvertimeMinutes($shift, $attendance['check_in'], $checkOutAt);
             $upd = $db->prepare("UPDATE attendance SET check_out = ?, check_out_lat = ?, check_out_lng = ?, overtime_minutes = ? WHERE id = ?");
             $upd->execute([
                 $checkOutAt,

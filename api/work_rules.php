@@ -1,4 +1,5 @@
 <?php
+require_once 'holidays.php';
 
 function getWorkerShift($db, $workerId) {
     $stmt = $db->prepare("SELECT s.* FROM workers w LEFT JOIN shifts s ON s.id = w.shift_id WHERE w.id = ? LIMIT 1");
@@ -17,6 +18,45 @@ function isShiftWorkDay($shift, $date = null) {
     $ts = $date ? strtotime($date) : time();
     $dow = (int)date('w', $ts);
     return in_array($dow, shiftWorkDays($shift), true);
+}
+
+/* ---------- Organization operational calendar ---------- */
+// A school (or any organization) does not operate every day of the year — it closes
+// for semester breaks, holidays and off-season. Those non-operating days live in
+// org_closures as inclusive date ranges.
+
+// Every closure for an organization, ordered by start date.
+function orgClosures($db, $organizationId) {
+    if (!$organizationId) return [];
+    try {
+        $stmt = $db->prepare("SELECT id, name, start_date, end_date FROM org_closures WHERE organization_id = ? ORDER BY start_date");
+        $stmt->execute([(int)$organizationId]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Exception $e) {
+        return [];
+    }
+}
+
+// True when $date (Y-m-d) falls inside any of the closures. Date strings compare
+// lexicographically, so plain string ordering is enough for Y-m-d.
+function orgClosedDate($closures, $date) {
+    foreach ($closures as $c) {
+        if ($date >= $c['start_date'] && $date <= $c['end_date']) return true;
+    }
+    return false;
+}
+
+function isOrgClosedOn($db, $organizationId, $date = null) {
+    $date = $date ?: date('Y-m-d');
+    return orgClosedDate(orgClosedRanges($db, $organizationId), $date);
+}
+
+// Everything the organization is closed on: its manual closures plus the country's
+// public holidays. Holidays come from the cache, so this never touches the network.
+function orgClosedRanges($db, $organizationId) {
+    $ranges = orgClosures($db, $organizationId);
+    foreach (publicHolidayRanges($db) as $h) $ranges[] = $h;
+    return $ranges;
 }
 
 function shiftExpectedMinutes($shift) {
@@ -68,7 +108,7 @@ function computeOvertimeMinutes($shift, $checkIn, $checkOut) {
 }
 
 function autoCloseMissedCheckouts($db, $workerId = null, $orgId = null) {
-    $sql = "SELECT a.*, w.name, w.shift_id FROM attendance a JOIN workers w ON w.id = a.worker_id WHERE a.check_out IS NULL AND DATE(a.check_in) < CURDATE()";
+    $sql = "SELECT a.*, w.name, w.shift_id, w.organization_id FROM attendance a JOIN workers w ON w.id = a.worker_id WHERE a.check_out IS NULL AND DATE(a.check_in) < CURDATE()";
     $params = [];
     if ($workerId) {
         $sql .= " AND a.worker_id = ?";
@@ -88,7 +128,10 @@ function autoCloseMissedCheckouts($db, $workerId = null, $orgId = null) {
         if (strtotime($closeAt) <= strtotime($row['check_in'])) {
             $closeAt = date('Y-m-d H:i:s', strtotime($row['check_in'] . ' +8 hours'));
         }
-        $overtime = computeOvertimeMinutes($shift, $row['check_in'], $closeAt);
+        // Work on a non-operating day is optional, so all of it counts as overtime.
+        $overtime = isOrgClosedOn($db, (int)($row['organization_id'] ?? 0), $day)
+            ? max(0, (int)round((strtotime($closeAt) - strtotime($row['check_in'])) / 60))
+            : computeOvertimeMinutes($shift, $row['check_in'], $closeAt);
         $upd = $db->prepare("UPDATE attendance SET check_out = ?, overtime_minutes = ?, missed_checkout = 1, notes = COALESCE(NULLIF(notes, ''), 'Auto-closed: missed checkout') WHERE id = ?");
         $upd->execute([$closeAt, $overtime, $row['id']]);
         createAlert($db, 'missed_checkout', ($row['name'] ?? 'Worker') . ' missed checkout on ' . $day, $row['worker_id'], $row['id']);
@@ -100,7 +143,7 @@ function autoCloseMissedCheckouts($db, $workerId = null, $orgId = null) {
 function refreshAbsenceAlerts($db, $date = null, $orgId = null) {
     $date = $date ?: date('Y-m-d');
     $dow = (int)date('w', strtotime($date));
-    $sql = "SELECT w.id, w.name, s.start_time, s.late_grace_minutes, s.work_days FROM workers w LEFT JOIN shifts s ON s.id = w.shift_id WHERE COALESCE(w.is_active, 1) = 1";
+    $sql = "SELECT w.id, w.name, w.organization_id, s.start_time, s.late_grace_minutes, s.work_days FROM workers w LEFT JOIN shifts s ON s.id = w.shift_id WHERE COALESCE(w.is_active, 1) = 1";
     $params = [];
     if ($orgId) {
         $sql .= " AND w.organization_id = ?";
@@ -110,7 +153,12 @@ function refreshAbsenceAlerts($db, $date = null, $orgId = null) {
     $stmt->execute($params);
     $workers = $stmt->fetchAll(PDO::FETCH_ASSOC);
     $created = 0;
+    $closureCache = [];
     foreach ($workers as $worker) {
+        $org = (int)($worker['organization_id'] ?? 0);
+        if (!array_key_exists($org, $closureCache)) $closureCache[$org] = orgClosedRanges($db, $org);
+        // A non-operating day (break, holiday) is never an absence.
+        if (orgClosedDate($closureCache[$org], $date)) continue;
         $days = $worker['work_days'] ? array_map('intval', explode(',', $worker['work_days'])) : [1, 2, 3, 4, 5];
         if (!in_array($dow, $days, true)) continue;
         $start = $worker['start_time'] ?: '08:00:00';

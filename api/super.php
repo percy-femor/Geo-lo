@@ -341,9 +341,11 @@ try {
             $orgId = (int)$db->lastInsertId();
             seedOrgShift($db, $orgId);
 
-            // A paid plan starts with a month of cover; a Free (or unset) plan never lapses.
+            // A paid plan starts with the number of months the company paid for; a Free
+            // (or unset) plan never lapses.
             if ($planKey && geoloPlanHasExpiry($planKey)) {
-                geoloSetOrgPlan($db, $orgId, $planKey, geoloPaidInitialExpiry());
+                $months = geoloPlanMonths($request['plan_months'] ?? $data['plan_months'] ?? 1);
+                geoloRenewOrgPlan($db, $orgId, $planKey, $months);
             }
 
             if ($request) {

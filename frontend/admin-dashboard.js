@@ -32,6 +32,7 @@ class AdminDashboard {
             team: ['Team', 'People who can sign in to this console'],
             locations: ['Locations', 'Define geofenced workplaces for check-in'],
             shifts: ['Shifts', 'Expected hours, lateness, and overtime rules'],
+            calendar: ['Calendar', 'Breaks, holidays and other non-operating days'],
             reports: ['Reports', 'Daily, monthly, and payroll-ready hours'],
             audit: ['Audit', 'Activity inside this organization']
         };
@@ -159,6 +160,7 @@ class AdminDashboard {
         document.getElementById('monthlyReportBtn')?.addEventListener('click', () => this.generateMonthlyReport());
         document.getElementById('logoutBtn')?.addEventListener('click', () => this.logout());
         document.getElementById('shiftForm')?.addEventListener('submit', (e) => { e.preventDefault(); this.handleShiftSubmit(); });
+        document.getElementById('closureForm')?.addEventListener('submit', (e) => { e.preventDefault(); this.handleClosureSubmit(); });
         document.getElementById('payrollLoadBtn')?.addEventListener('click', () => this.loadPayroll());
         document.getElementById('payrollCsvBtn')?.addEventListener('click', () => this.exportPayroll('csv'));
         document.getElementById('payrollXlsBtn')?.addEventListener('click', () => this.exportPayroll('xls'));
@@ -208,6 +210,7 @@ class AdminDashboard {
                 }
                 if (tabId === 'audit') this.loadAudit();
                 if (tabId === 'shifts') this.loadShifts();
+                if (tabId === 'calendar') this.loadClosures();
                 if (tabId === 'team') this.loadTeam();
             });
         });
@@ -1193,7 +1196,7 @@ class AdminDashboard {
         const tbody = document.querySelector('#workersTable tbody');
         if (!tbody) return;
         if (!workers.length) {
-            tbody.innerHTML = `<tr><td colspan="7">${this.emptyState('No workers yet', 'Register a worker to get started.')}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="8">${this.emptyState('No workers yet', 'Register a worker to get started.')}</td></tr>`;
             return;
         }
         tbody.innerHTML = workers.map((worker) => `
@@ -1203,6 +1206,7 @@ class AdminDashboard {
                 <td>${this.escapeHtml(worker.email)}</td>
                 <td>${this.escapeHtml(worker.phone || 'N/A')}</td>
                 <td>${this.escapeHtml(worker.shift_name || '—')}</td>
+                <td>${this.escapeHtml(worker.location_name || 'Default')}</td>
                 <td>${worker.has_face ? '<span class="badge badge-ok">Set</span>' : '<span class="badge badge-warn">Not set</span>'}</td>
                 <td>
                     <div class="row-actions">
@@ -1244,6 +1248,7 @@ class AdminDashboard {
         const password = document.getElementById('workerPassword')?.value;
         const phone = document.getElementById('workerPhone')?.value.trim();
         const shiftId = document.getElementById('workerShift')?.value || null;
+        const assignedLocationId = document.getElementById('workerLocation')?.value || null;
         const requireFace = document.getElementById('workerRequireFace')?.checked;
         let valid = true;
 
@@ -1273,7 +1278,7 @@ class AdminDashboard {
             valid = false;
         }
 
-        return valid ? { employee_id: employeeId, name, email, pin, password, phone, shift_id: shiftId, require_face: requireFace } : null;
+        return valid ? { employee_id: employeeId, name, email, pin, password, phone, shift_id: shiftId, assigned_location_id: assignedLocationId, require_face: requireFace } : null;
     }
 
     async handleWorkerSubmit() {
@@ -1429,13 +1434,30 @@ class AdminDashboard {
         this.setBanner('locationsError', false);
         try {
             const locations = await this.request('locations.php');
-            this.displayLocations(Array.isArray(locations) ? locations : []);
+            const list = Array.isArray(locations) ? locations : [];
+            this.displayLocations(list);
+            this.populateLocationSelect(list);
             if (notify) this.toast('Locations updated.', 'success');
         } catch (error) {
             this.setBanner('locationsError', true, error.message);
             this.displayLocations([]);
+            this.populateLocationSelect([]);
             this.toast(error.message, 'error', 'Locations');
         }
+    }
+
+    populateLocationSelect(locations) {
+        const select = document.getElementById('workerLocation');
+        if (!select) return;
+        const current = select.value;
+        if (!locations.length) {
+            select.innerHTML = '<option value="">Default location</option>';
+            return;
+        }
+        select.innerHTML = '<option value="">Default location</option>' + locations.map((loc) =>
+            `<option value="${this.escapeHtml(loc.id)}">${this.escapeHtml(loc.name)}${Number(loc.is_default) === 1 ? ' (Default)' : ''}</option>`
+        ).join('');
+        if (current) select.value = current;
     }
 
     displayLocations(locations) {
@@ -1911,6 +1933,92 @@ class AdminDashboard {
             await this.request('shifts.php', { method: 'DELETE', body: JSON.stringify({ id }) });
             this.toast('Shift deleted.', 'success');
             this.loadShifts();
+        } catch (error) {
+            this.toast(error.message, 'error');
+        }
+    }
+
+    async loadClosures() {
+        try {
+            const data = await this.request('calendar.php');
+            this.closures = (data && data.closures) || [];
+            this.holidays = (data && data.holidays) || [];
+            this.renderClosures();
+            this.renderHolidays();
+        } catch (error) {
+            this.toast(error.message, 'error', 'Calendar');
+        }
+    }
+
+    renderClosures() {
+        const tbody = document.querySelector('#closuresTable tbody');
+        if (!tbody) return;
+        if (!this.closures.length) {
+            tbody.innerHTML = '<tr><td colspan="3">No closures yet — add a break or holiday above.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = this.closures.map((c) => {
+            const range = (c.start_date === c.end_date)
+                ? this.escapeHtml(c.start_date)
+                : this.escapeHtml(c.start_date) + ' → ' + this.escapeHtml(c.end_date);
+            return `
+            <tr>
+                <td>${this.escapeHtml(c.name)}</td>
+                <td>${range}</td>
+                <td><button class="btn btn-danger btn-sm" type="button" data-del-closure="${c.id}">Remove</button></td>
+            </tr>`;
+        }).join('');
+        tbody.querySelectorAll('[data-del-closure]').forEach((btn) => {
+            btn.addEventListener('click', () => this.deleteClosure(Number(btn.dataset.delClosure)));
+        });
+    }
+
+    renderHolidays() {
+        const tbody = document.querySelector('#holidaysTable tbody');
+        if (!tbody) return;
+        if (!this.holidays.length) {
+            tbody.innerHTML = '<tr><td colspan="2">Public holidays load automatically.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = this.holidays.map((h) => `
+            <tr>
+                <td>${this.escapeHtml(h.name)}</td>
+                <td>${this.escapeHtml(h.date)}</td>
+            </tr>`).join('');
+    }
+
+    async handleClosureSubmit() {
+        const payload = {
+            name: document.getElementById('closureName')?.value.trim(),
+            start_date: document.getElementById('closureStart')?.value,
+            end_date: document.getElementById('closureEnd')?.value
+        };
+        if (!payload.name || !payload.start_date) {
+            this.toast('A name and start date are required.', 'warning');
+            return;
+        }
+        if (!payload.end_date) payload.end_date = payload.start_date;
+        if (payload.end_date < payload.start_date) {
+            this.toast('The end date cannot be before the start date.', 'warning');
+            return;
+        }
+        try {
+            const result = await this.request('calendar.php', { method: 'POST', body: JSON.stringify(payload) });
+            this.toast(result.message || 'Closure added.', 'success');
+            document.getElementById('closureForm')?.reset();
+            await this.loadClosures();
+        } catch (error) {
+            this.toast(error.message, 'error');
+        }
+    }
+
+    async deleteClosure(id) {
+        const ok = await this.confirmDialog({ title: 'Remove closure', message: 'Days in this range go back to being normal working days.', confirmText: 'Remove', danger: true });
+        if (!ok) return;
+        try {
+            await this.request('calendar.php', { method: 'DELETE', body: JSON.stringify({ id }) });
+            this.toast('Closure removed.', 'success');
+            this.loadClosures();
         } catch (error) {
             this.toast(error.message, 'error');
         }

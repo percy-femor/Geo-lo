@@ -920,6 +920,10 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
                     Shifts
                 </li>
+                <li class="menu-item" data-tab="calendar">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M8 2.5v4"/><path d="M16 2.5v4"/></svg>
+                    Calendar
+                </li>
                 <li class="menu-item" data-tab="reports">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 16l3-5 3 3 4-7"/></svg>
                     Reports
@@ -1096,6 +1100,11 @@
                                     <label for="workerShift">Shift</label>
                                     <select id="workerShift"><option value="">Default shift</option></select>
                                 </div>
+                                <div class="form-group">
+                                    <label for="workerLocation">Work location</label>
+                                    <select id="workerLocation"><option value="">Default location</option></select>
+                                    <span class="field-hint">A worker can only check in at their assigned site.</span>
+                                </div>
                                 <div class="form-group check-row">
                                     <input type="checkbox" id="workerRequireFace">
                                     <label for="workerRequireFace" style="margin:0">Require face on check-in</label>
@@ -1129,6 +1138,7 @@
                                         <th>Email</th>
                                         <th>Phone</th>
                                         <th>Shift</th>
+                                        <th>Work location</th>
                                         <th>Face</th>
                                         <th>Actions</th>
                                     </tr>
@@ -1309,6 +1319,75 @@
                             <table id="shiftsTable">
                                 <thead>
                                     <tr><th>Name</th><th>Hours</th><th>Grace</th><th>Break</th><th>Days</th><th>Actions</th></tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="calendar" class="tab-content">
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3>Add a closure</h3>
+                            <p>Semester breaks, holidays, or any period the organization is closed</p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <form id="closureForm">
+                            <div class="form-grid">
+                                <div class="form-group full">
+                                    <label for="closureName">Name *</label>
+                                    <input type="text" id="closureName" required placeholder="Christmas break">
+                                </div>
+                                <div class="form-group">
+                                    <label for="closureStart">Start date *</label>
+                                    <input type="date" id="closureStart" required>
+                                </div>
+                                <div class="form-group">
+                                    <label for="closureEnd">End date (leave blank for a single day)</label>
+                                    <input type="date" id="closureEnd">
+                                </div>
+                            </div>
+                            <div style="margin-top:16px">
+                                <button type="submit" class="btn btn-primary">Add closure</button>
+                            </div>
+                        </form>
+                        <p style="margin-top:12px;font-size:13px;opacity:.75">No attendance is expected on these days, so nobody is marked absent. Anyone who still clocks in has their hours counted as overtime.</p>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3>Closures</h3>
+                            <p>Days this organization does not operate</p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-wrap">
+                            <table id="closuresTable">
+                                <thead>
+                                    <tr><th>Name</th><th>Dates</th><th>Actions</th></tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3>Public holidays</h3>
+                            <p>Ghana's statutory holidays are added automatically — no absences, and any work is overtime</p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-wrap">
+                            <table id="holidaysTable">
+                                <thead>
+                                    <tr><th>Holiday</th><th>Date</th></tr>
                                 </thead>
                                 <tbody></tbody>
                             </table>

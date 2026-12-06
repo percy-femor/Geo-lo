@@ -18,9 +18,11 @@ try {
                 sendResponse($me ? [$me] : []);
             }
             $session = requireOrgAdmin($db);
-            $stmt = $db->prepare("SELECT w.id, w.employee_id, w.name, w.email, w.phone, w.is_active, w.created_at, w.shift_id, w.device_bound, w.require_face, s.name AS shift_name,
+            $stmt = $db->prepare("SELECT w.id, w.employee_id, w.name, w.email, w.phone, w.is_active, w.created_at, w.shift_id, w.device_bound, w.require_face, w.assigned_location_id, s.name AS shift_name, l.name AS location_name,
                     EXISTS(SELECT 1 FROM worker_faces f WHERE f.worker_id = w.id AND f.descriptor IS NOT NULL) AS has_face
-                FROM workers w LEFT JOIN shifts s ON s.id = w.shift_id
+                FROM workers w
+                LEFT JOIN shifts s ON s.id = w.shift_id
+                LEFT JOIN locations l ON l.id = w.assigned_location_id
                 WHERE COALESCE(w.is_active, 1) = 1 AND w.organization_id = ?
                 ORDER BY w.name");
             $stmt->execute([orgId($session)]);
@@ -48,9 +50,14 @@ try {
             if ($emailDup->fetch()) sendResponse(["error" => "This email is already used by a worker in this organization"], 409);
             $shiftId = $data['shift_id'] ?? null;
             if ($shiftId) assertOrgRow($db, 'shifts', $shiftId, $oid, 'Shift');
+            // A worker belongs to exactly one work location. When the organization runs
+            // several sites, the admin picks the worker's site at registration so their
+            // check-in is only accepted there; leaving it empty falls back to the default.
+            $assignedLocationId = $data['assigned_location_id'] ?? null;
+            if ($assignedLocationId) assertOrgRow($db, 'locations', $assignedLocationId, $oid, 'Location');
             // The plan caps how many active workers the organization may hold.
             assertPlanCapacity($db, $session, 'workers', 'worker');
-            $stmt = $db->prepare("INSERT INTO workers (employee_id, name, email, phone, pin_hash, password_hash, shift_id, require_face, organization_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt = $db->prepare("INSERT INTO workers (employee_id, name, email, phone, pin_hash, password_hash, shift_id, assigned_location_id, require_face, organization_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
             $stmt->execute([
                 $data['employee_id'],
                 $data['name'],
@@ -59,6 +66,7 @@ try {
                 password_hash($data['pin'], PASSWORD_DEFAULT),
                 password_hash($data['password'], PASSWORD_DEFAULT),
                 $shiftId,
+                $assignedLocationId ?: null,
                 !empty($data['require_face']) ? 1 : 0,
                 $oid
             ]);
@@ -89,6 +97,11 @@ try {
                 if ($data['shift_id']) assertOrgRow($db, 'shifts', $data['shift_id'], $oid, 'Shift');
                 $fields[] = "shift_id = ?";
                 $values[] = $data['shift_id'] ?: null;
+            }
+            if (array_key_exists('assigned_location_id', $data)) {
+                if ($data['assigned_location_id']) assertOrgRow($db, 'locations', $data['assigned_location_id'], $oid, 'Location');
+                $fields[] = "assigned_location_id = ?";
+                $values[] = $data['assigned_location_id'] ?: null;
             }
             if (isset($data['require_face'])) { $fields[] = "require_face = ?"; $values[] = $data['require_face'] ? 1 : 0; }
             if (empty($fields)) sendResponse(["message" => "No fields to update"]);

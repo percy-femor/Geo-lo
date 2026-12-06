@@ -30,6 +30,9 @@ CREATE TABLE IF NOT EXISTS onboarding_requests (
     description TEXT,
     plan VARCHAR(32) NOT NULL DEFAULT 'free',
     plan_name VARCHAR(60) NOT NULL DEFAULT 'Free',
+    -- How many months the company paid for in one go. The organization's plan is cut
+    -- off this many months after it starts (see api/plans.php geoloPlanMonths).
+    plan_months INT NOT NULL DEFAULT 1,
     amount_paid DECIMAL(10,2) NOT NULL DEFAULT 0,
     currency VARCHAR(8) NOT NULL DEFAULT 'GHS',
     paystack_ref VARCHAR(128) DEFAULT NULL,
@@ -210,6 +213,32 @@ CREATE TABLE IF NOT EXISTS shifts (
     is_active TINYINT(1) DEFAULT 1,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     KEY idx_shifts_org (organization_id)
+);
+
+-- Non-operating days per organization: semester breaks, holidays, off-season.
+-- No attendance is expected on a closed day (so it never counts as an absence),
+-- and any work done then is treated as optional/overtime.
+CREATE TABLE IF NOT EXISTS org_closures (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    organization_id INT NOT NULL,
+    name VARCHAR(120) NOT NULL,
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_closures_org (organization_id, start_date, end_date)
+);
+
+-- Public holidays pulled from an external service (Nager.Date) and cached here.
+-- Enforcement reads only this cache, so check-in never waits on the network.
+CREATE TABLE IF NOT EXISTS public_holidays (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    country_code VARCHAR(4) NOT NULL,
+    holiday_date DATE NOT NULL,
+    name VARCHAR(160) NOT NULL,
+    year INT NOT NULL,
+    fetched_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_holiday (country_code, holiday_date),
+    KEY idx_holiday_year (country_code, year)
 );
 
 CREATE TABLE IF NOT EXISTS audit_log (

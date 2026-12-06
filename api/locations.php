@@ -19,9 +19,24 @@ try {
             $session = requireAuth($db, ['admin', 'worker']);
             if ($session['role'] === 'worker') {
                 $oid = workerOrganizationId($db, $session['user_id']);
-                $stmt = $db->prepare("SELECT * FROM locations WHERE organization_id <=> ? ORDER BY is_default DESC, name ASC");
-                $stmt->execute([$oid]);
-                sendResponse(locationsWithPolygon($stmt->fetchAll(PDO::FETCH_ASSOC)));
+                // A worker checks in at exactly one site, so the app only receives their
+                // assigned location — keeping the client geofence in step with the server
+                // (attendance.php). Falls back to the organization's default site.
+                $stmt = $db->prepare("SELECT assigned_location_id FROM workers WHERE id = ?");
+                $stmt->execute([$session['user_id']]);
+                $assignedId = (int)($stmt->fetchColumn() ?: 0);
+                $rows = [];
+                if ($assignedId) {
+                    $sel = $db->prepare("SELECT * FROM locations WHERE id = ? AND organization_id <=> ? AND is_active = 1");
+                    $sel->execute([$assignedId, $oid]);
+                    $rows = $sel->fetchAll(PDO::FETCH_ASSOC);
+                }
+                if (!$rows) {
+                    $sel = $db->prepare("SELECT * FROM locations WHERE organization_id <=> ? AND is_active = 1 AND is_default = 1 ORDER BY id LIMIT 1");
+                    $sel->execute([$oid]);
+                    $rows = $sel->fetchAll(PDO::FETCH_ASSOC);
+                }
+                sendResponse(locationsWithPolygon($rows));
             }
             $session = requireOrgAdmin($db);
             $stmt = $db->prepare("SELECT * FROM locations WHERE organization_id = ? ORDER BY is_default DESC, name ASC");

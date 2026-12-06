@@ -9,6 +9,8 @@
  * deliberately NOT gated here: every plan gets them, because attendance data is only
  * worth anything when it can be trusted.
  */
+require_once 'holidays.php';
+
 function geoloPlanDefinitions() {
     $unlimited = ['workers' => -1, 'sites' => -1, 'admins' => -1];
     $everything = ['payroll_export' => true, 'alerts' => true];
@@ -154,9 +156,17 @@ function geoloPlanHasExpiry($planKey) {
     return geoloPlanKey($planKey) !== 'free';
 }
 
-// The expiry a freshly bought plan starts with — one month of cover from today.
-function geoloPaidInitialExpiry() {
-    return date('Y-m-d H:i:s', strtotime('+1 month'));
+// How many months a single payment may buy. A company picks any whole number of
+// months from 1 to this cap (website/index.html mirrors it for display).
+function geoloPlanMonthCap() {
+    return 60;
+}
+
+// Clamps a requested number of months into the allowed range.
+function geoloPlanMonths($months) {
+    $months = (int)$months;
+    if ($months < 1) return 1;
+    return $months > geoloPlanMonthCap() ? geoloPlanMonthCap() : $months;
 }
 
 function geoloOrgBilling($db, $organizationId) {
@@ -310,6 +320,10 @@ function geoloSweepPlans($db, $force = false) {
     if ($ran && !$force) return $summary;
     $ran = true;
     if (!$force && !geoloPlanSweepDue($db)) return $summary;
+
+    // The same hourly tick keeps the public-holiday cache fresh (no scheduler on the
+    // free deployment). Enforcement reads only the cache, never the network.
+    geoloRefreshHolidaysIfStale($db);
 
     try {
         $rows = $db->query("SELECT id, name, contact_email, plan, plan_name, plan_expires_at, plan_reminder_sent

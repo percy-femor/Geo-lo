@@ -65,6 +65,36 @@ define('RESEND_API_KEY', envValue('RESEND_API_KEY'));
 // to something like 'Geo-Lo <no-reply@yourdomain.com>'.
 define('MAIL_FROM', envValue('MAIL_FROM', 'Geo-Lo <onboarding@resend.dev>'));
 
+/* ---------- Billing terms ---------- */
+// A plan is priced per month. A company pays for any whole number of months in one
+// go, and a term longer than a month earns a 5% discount off the total. The cap is
+// mirrored in api/plans.php (geoloPlanMonthCap) and website/index.html (MONTH_CAP).
+function sitePlanMonthCap(): int
+{
+    return 60;
+}
+
+function sitePlanMonths($value): int
+{
+    $months = (int) $value;
+    if ($months < 1) {
+        return 1;
+    }
+    return $months > sitePlanMonthCap() ? sitePlanMonthCap() : $months;
+}
+
+function sitePlanDiscount($months): float
+{
+    return sitePlanMonths($months) > 1 ? 0.05 : 0.0;
+}
+
+/** Total to charge for $months of a plan whose monthly price is $monthlyPrice. */
+function sitePlanTermTotal($monthlyPrice, $months): float
+{
+    $months = sitePlanMonths($months);
+    return round(((float) $monthlyPrice) * $months * (1 - sitePlanDiscount($months)), 2);
+}
+
 /** TLS options for hosted MySQL (TiDB Cloud, etc.). Mirrors api/config.php. */
 function sitePdoOptions(): array
 {
@@ -123,6 +153,7 @@ function db(): PDO
             description   TEXT,
             plan          VARCHAR(32)  NOT NULL DEFAULT \'free\',
             plan_name     VARCHAR(60)  NOT NULL DEFAULT \'Free\',
+            plan_months   INT          NOT NULL DEFAULT 1,
             amount_paid   DECIMAL(10,2) NOT NULL DEFAULT 0,
             currency      VARCHAR(8)   NOT NULL DEFAULT \'GHS\',
             paystack_ref  VARCHAR(128) DEFAULT NULL,
@@ -138,6 +169,13 @@ function db(): PDO
     // from a request need the link column added.
     try {
         $pdo->exec('ALTER TABLE onboarding_requests ADD COLUMN organization_id INT NULL');
+    } catch (PDOException $e) {
+        // Column already exists.
+    }
+
+    // How many months the company paid for in one payment.
+    try {
+        $pdo->exec('ALTER TABLE onboarding_requests ADD COLUMN plan_months INT NOT NULL DEFAULT 1');
     } catch (PDOException $e) {
         // Column already exists.
     }

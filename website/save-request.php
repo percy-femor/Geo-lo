@@ -65,6 +65,7 @@ $adminName    = trim((string) ($input['admin_name'] ?? ''));
 $adminEmail   = trim((string) ($input['admin_email'] ?? ''));
 $description  = trim((string) ($input['description'] ?? ''));
 $planKey      = strtolower(trim((string) ($input['plan'] ?? 'free')));
+$months       = sitePlanMonths($input['months'] ?? 1);
 $reference    = trim((string) ($input['reference'] ?? ''));
 
 // Server-side price table — must mirror PLANS in index.html.
@@ -133,6 +134,9 @@ try {
 }
 
 $price    = $PRICES[$planKey];
+// What this plan costs for the chosen term (monthly price x months, less the 5%
+// discount when the term is longer than a month).
+$expected = sitePlanTermTotal($price, $months);
 $amount   = 0.0;
 $currency = 'GHS';
 $ref      = null;
@@ -151,9 +155,9 @@ if ($price > 0) {
         echo json_encode(['status' => 'error', 'message' => $payment['message']]);
         exit;
     }
-    if ($payment['amount'] + 0.001 < $price) {
+    if ($payment['amount'] + 0.001 < $expected) {
         http_response_code(402);
-        echo json_encode(['status' => 'error', 'message' => 'The amount paid does not match the selected plan.']);
+        echo json_encode(['status' => 'error', 'message' => 'The amount paid does not match the selected plan and number of months.']);
         exit;
     }
 
@@ -167,9 +171,9 @@ try {
     $stmt = $pdo->prepare(
         'INSERT INTO onboarding_requests
             (organization, contact_email, phone, admin_name, admin_email, description,
-             plan, plan_name, amount_paid, currency, paystack_ref)
+             plan, plan_name, plan_months, amount_paid, currency, paystack_ref)
          VALUES (:organization, :contact_email, :phone, :admin_name, :admin_email, :description,
-             :plan, :plan_name, :amount_paid, :currency, :paystack_ref)'
+             :plan, :plan_name, :plan_months, :amount_paid, :currency, :paystack_ref)'
     );
     $stmt->execute([
         ':organization'  => $organization,
@@ -180,6 +184,7 @@ try {
         ':description'   => $description ?: null,
         ':plan'          => $planKey,
         ':plan_name'     => $NAMES[$planKey],
+        ':plan_months'   => $months,
         ':amount_paid'   => $amount,
         ':currency'      => $currency,
         ':paystack_ref'  => $ref,
@@ -189,6 +194,7 @@ try {
         'status'    => 'success',
         'id'        => (int) $pdo->lastInsertId(),
         'plan'      => $NAMES[$planKey],
+        'months'    => $months,
         'amount'    => $amount,
         'reference' => $ref,
     ]);

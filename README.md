@@ -17,7 +17,7 @@ Geo-Lo is multi-tenant. The **Geo-Lo owner** (super admin) hooks organizations o
 - Multiple punches per day, missed-checkout auto-close, manager corrections + audit log
 - Live “who’s at work” dashboard and exception alerts
 - Payroll export (CSV / Excel)
-- Multiple work locations per organization
+- Multiple work locations per organization, with each worker assigned to one site at registration: their check-in and check-out are only accepted at that location (unassigned workers fall back to the organization's default site)
 
 ## Access
 
@@ -85,11 +85,47 @@ The Geo-Lo owner changes a plan and renews it from the owner console. Each renew
 the end date out by whole months, counting from whichever is later — today, or the day the
 paid period already ends — so renewing early never loses paid time.
 
+**Buying several months at once.** On the marketing site a company pays for any whole
+number of months (1 to 60) in one go. The term total is the monthly price times the number
+of months, less a **5% discount when the term is longer than a month**. The months paid are
+carried through checkout (`website/index.html`) into the request (`website/save-request.php`,
+`onboarding_requests.plan_months`) and onto the organization, so its plan runs for exactly
+that many months before the usual grace period and downgrade cut it off. The cap and the
+discount are mirrored in `api/plans.php` (`geoloPlanMonthCap`, `geoloPlanMonths`).
+
 **Paystack webhook.** Point Paystack's webhook URL at `https://<host>/api/paystack_webhook.php`
 (Settings → API Keys & Webhooks). The endpoint verifies the `x-paystack-signature` HMAC
 (SHA-512 with `PAYSTACK_SECRET_KEY`), records each reference once in `payment_events` so a
 retried delivery cannot extend a plan twice, and on `charge.success` renews the matching
-organization by a month and emails a receipt.
+organization for the number of months in the payment's metadata and emails a receipt.
+
+## Operational calendar (breaks & holidays)
+
+Organizations do not all operate the same way. A school, for example, runs in semesters
+and closes for breaks before reopening, so days that are not worked must not be counted
+as absences. Each organization gets a set of **closures** — inclusive date ranges for
+semester breaks, holidays, or any other non-operating period — managed from the
+**Calendar** tab in the organization console (`api/calendar.php`, backed by the
+`org_closures` table).
+
+On a closed day:
+
+- **No absences.** Attendance is never expected, so workers are not marked absent and the
+  day is excluded from scheduled days, the monthly summary, the live "not arrived" list
+  and payroll absence counts.
+- **Optional work.** Workers can still check in. The punch is never late, and the hours
+  worked count as overtime rather than regular time.
+
+The rule is enforced server-side (`isOrgClosedOn` in `api/work_rules.php`, and the report
+queries in `api/reports.php`), so the calendar takes effect everywhere, not just in the UI.
+
+**Public holidays are automatic.** The app pulls Ghana's statutory public holidays from a
+public holidays service (Nager.Date) and caches them in the `public_holidays` table. The
+cache is refreshed in the background by the hourly billing sweep (`api/plans.php` →
+`geoloRefreshHolidaysIfStale`), and enforcement reads only the cache, so a check-in never
+waits on the network. Public holidays behave exactly like closures — no absences, and any
+work counts as overtime — and appear read-only in the Calendar tab. Admins can still add
+their own closures alongside them (for example an extra local day).
 
 ## Installable app (PWA)
 

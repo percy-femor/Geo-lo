@@ -119,12 +119,13 @@ if (in_array($metaPlan, $paidPlans, true)) {
     $planKey = 'pro';
 }
 
-$expires = geoloRenewOrgPlan($db, $orgId, $planKey, 1);
+$expires = geoloRenewOrgPlan($db, $orgId, $planKey, geoloPlanMonths($meta['months'] ?? 1));
 
 writeAudit($db, ['role' => 'system'], 'renew', 'organization', $orgId, [
     'plan' => $planKey,
     'plan_expires_at' => $expires,
     'payment_reference' => $reference,
+    'months' => geoloPlanMonths($meta['months'] ?? 1),
     'amount' => ((float)($data['amount'] ?? 0)) / 100,
     'currency' => (string)($data['currency'] ?? 'GHS'),
     'organization_id' => $orgId

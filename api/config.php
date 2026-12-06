@@ -24,7 +24,7 @@ loadDotEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 // the same offset so PHP's date() and MySQL's NOW() never disagree about the time.
 date_default_timezone_set(getenv('APP_TIMEZONE') ?: 'UTC');
 
-const GEOLO_SCHEMA_VERSION = 2026113001;
+const GEOLO_SCHEMA_VERSION = 2026120603;
 
 function envFlagEnabled($name) {
     $value = strtolower(trim((string)(getenv($name) ?: '')));
@@ -458,6 +458,7 @@ function ensureGeoLoSchema($db) {
         description TEXT,
         plan VARCHAR(32) NOT NULL DEFAULT 'free',
         plan_name VARCHAR(60) NOT NULL DEFAULT 'Free',
+        plan_months INT NOT NULL DEFAULT 1,
         amount_paid DECIMAL(10,2) NOT NULL DEFAULT 0,
         currency VARCHAR(8) NOT NULL DEFAULT 'GHS',
         paystack_ref VARCHAR(128) DEFAULT NULL,
@@ -470,6 +471,12 @@ function ensureGeoLoSchema($db) {
 
     if (!columnExists($db, 'onboarding_requests', 'organization_id')) {
         ensureColumn($db, 'onboarding_requests', "organization_id INT NULL");
+    }
+
+    // How many months the company paid for in one go; the organization's plan is cut
+    // off that many months after it starts (see api/plans.php geoloPlanMonths).
+    if (!columnExists($db, 'onboarding_requests', 'plan_months')) {
+        ensureColumn($db, 'onboarding_requests', "plan_months INT NOT NULL DEFAULT 1");
     }
 
     // Every payment notification the Paystack webhook accepts, kept so a retried
@@ -554,6 +561,30 @@ function ensureGeoLoSchema($db) {
         break_minutes INT DEFAULT 0,
         is_active TINYINT(1) DEFAULT 1,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )");
+
+    // Non-operating days per organization: semester breaks, holidays, off-season.
+    // No attendance is expected on a closed day (so it never counts as an absence),
+    // and any work done then is treated as optional/overtime (see work_rules.php).
+    $db->exec("CREATE TABLE IF NOT EXISTS org_closures (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        organization_id INT NOT NULL,
+        name VARCHAR(120) NOT NULL,
+        start_date DATE NOT NULL,
+        end_date DATE NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        KEY idx_closures_org (organization_id, start_date, end_date)
+    )");
+
+    $db->exec("CREATE TABLE IF NOT EXISTS public_holidays (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        country_code VARCHAR(4) NOT NULL,
+        holiday_date DATE NOT NULL,
+        name VARCHAR(160) NOT NULL,
+        year INT NOT NULL,
+        fetched_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_holiday (country_code, holiday_date),
+        KEY idx_holiday_year (country_code, year)
     )");
 
     $db->exec("CREATE TABLE IF NOT EXISTS audit_log (
