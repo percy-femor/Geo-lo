@@ -133,7 +133,8 @@
                 return;
             }
             const ok=await openCamera();
-            if(ok)setFaceButton();
+            setFaceButton();
+            if(!ok)btn.textContent='Retry camera';
         }
 
         // ---- Face stage: live camera, liveness prompt, captured photo, verify overlay ----
@@ -175,6 +176,18 @@
             e.overlay.classList.toggle('show',!!on);
             if(text&&e.overlayText)e.overlayText.textContent=text;
         }
+        function setFaceButtonBusy(btn,label){
+            if(!btn)return;
+            btn.disabled=true;
+            btn.setAttribute('aria-busy','true');
+            btn.textContent=label;
+        }
+        function resetFaceButton(btn){
+            if(!btn)return;
+            btn.disabled=false;
+            btn.removeAttribute('aria-busy');
+            btn.textContent=FaceState.mode==='enroll'?'Set up my face':'Verify my face';
+        }
 
         async function openCamera(){
             const video=document.getElementById('faceVideo');
@@ -206,40 +219,61 @@
             const e=faceEls();
             const video=e.video;
             if(!video||!e.canvas)return;
-            if(!video.videoWidth){faceMsg('Camera is still starting. Wait a moment, then try again.','error');return}
             FaceState.busy=true;
-            if(btn)GeoSession.setButtonLoading(btn,true);
-            showLiveStage();
-            showPrompt(true,'Look straight at the camera with your whole face in view.',0);
-            faceMsg('Checking that you are a live person — follow the prompt on your camera.','info');
-            const live=await GeoFace.verifyLiveness(video,{onProgress:(p)=>{
-                showPrompt(true,p.hint,typeof p.progress==='number'?p.progress:0);
-            }});
-            if(!live.ok){
+            setFaceButtonBusy(btn,'Starting...');
+            faceMsg('Starting face verification...','info');
+            try{
+                await GeoFace.ready();
+                if(!video.videoWidth){
+                    showVerifying(false);
+                    showPrompt(false);
+                    FaceState.busy=false;
+                    resetFaceButton(btn);
+                    faceMsg('Camera is still starting. Wait a moment, then try again.','info');
+                    return;
+                }
+                showLiveStage();
+                showPrompt(true,'Look straight at the camera with your whole face in view.',0);
+                setFaceButtonBusy(btn,'Checking...');
+                faceMsg('Checking that you are a live person — follow the prompt on your camera.','info');
+                const live=await GeoFace.verifyLiveness(video,{onProgress:(p)=>{
+                    showPrompt(true,p.hint,typeof p.progress==='number'?p.progress:0);
+                }});
+                if(!live.ok){
+                    showPrompt(false);
+                    FaceState.busy=false;
+                    resetFaceButton(btn);
+                    faceMsg(GeoFace.failureMessage(live.reason),'error');
+                    return;
+                }
+                // Liveness passed: freeze the frame so the worker sees exactly what was captured.
+                e.canvas.width=video.videoWidth;
+                e.canvas.height=video.videoHeight;
+                e.canvas.getContext('2d').drawImage(video,0,0,e.canvas.width,e.canvas.height);
+                showCapturedStage(e.canvas.toDataURL('image/jpeg',0.82));
                 showPrompt(false);
-                FaceState.busy=false;
-                if(btn)GeoSession.setButtonLoading(btn,false);
-                faceMsg(GeoFace.failureMessage(live.reason),'error');
-                return;
-            }
-            // Liveness passed: freeze the frame so the worker sees exactly what was captured.
-            e.canvas.width=video.videoWidth;
-            e.canvas.height=video.videoHeight;
-            e.canvas.getContext('2d').drawImage(video,0,0,e.canvas.width,e.canvas.height);
-            showCapturedStage(e.canvas.toDataURL('image/jpeg',0.82));
-            showPrompt(false);
-            showVerifying(true,'Verifying your identity…');
-            faceMsg('Liveness confirmed. Verifying your identity…','info');
-            const read=await GeoFace.describe(e.canvas);
-            if(!read.ok){
+                showVerifying(true,'Verifying your identity...');
+                setFaceButtonBusy(btn,'Verifying...');
+                faceMsg('Liveness confirmed. Verifying your identity…','info');
+                const read=await GeoFace.describe(e.canvas);
+                if(!read.ok){
+                    showVerifying(false);
+                    showLiveStage();
+                    FaceState.busy=false;
+                    resetFaceButton(btn);
+                    faceMsg(GeoFace.failureMessage(read.reason),'error');
+                    return;
+                }
+                await submitFace(read.descriptor,btn);
+            }catch(error){
+                console.error('GeoFace verification failed:',error);
                 showVerifying(false);
+                showPrompt(false);
                 showLiveStage();
                 FaceState.busy=false;
-                if(btn)GeoSession.setButtonLoading(btn,false);
-                faceMsg(GeoFace.failureMessage(read.reason),'error');
-                return;
+                resetFaceButton(btn);
+                faceMsg(GeoFace.failureMessage('model_error'),'error');
             }
-            await submitFace(read.descriptor,btn);
         }
 
         async function submitFace(descriptor,btn){
@@ -259,12 +293,12 @@
                 if(j&&j.mode==='enroll'){
                     FaceState.mode='enroll';
                     FaceState.busy=false;
-                    if(btn){GeoSession.setButtonLoading(btn,false);btn.textContent='Set up my face';}
+                    resetFaceButton(btn);
                     faceMsg('Your face is not on file yet. Set it up now.','info');
                     return;
                 }
                 FaceState.busy=false;
-                if(btn)GeoSession.setButtonLoading(btn,false);
+                resetFaceButton(btn);
                 const extra=(typeof j.attempts_left==='number'&&j.attempts_left>0)?(' You have '+j.attempts_left+' attempt(s) left.'):'';
                 faceMsg((j.error||'Face check failed')+extra,'error');
                 if(j.challenge_expired){setTimeout(()=>window.location.reload(),1800);}
@@ -272,7 +306,7 @@
                 showVerifying(false);
                 showLiveStage();
                 FaceState.busy=false;
-                if(btn)GeoSession.setButtonLoading(btn,false);
+                resetFaceButton(btn);
                 faceMsg('Network error while checking your face. Try again.','error');
             }
         }
