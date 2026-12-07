@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">Geo-Lo</title>
+  <rect width="512" height="512" rx="96" fill="#062f29"/>
+  <circle cx="256" cy="256" r="218" fill="none" stroke="#65cf70" stroke-width="10"/>
+  <circle cx="256" cy="256" r="137" fill="#142f36"/>
+  <g fill="none" stroke="#56a95f" stroke-width="9">
+    <ellipse cx="256" cy="256" rx="54" ry="137"/>
+    <ellipse cx="256" cy="256" rx="101" ry="137"/>
+    <path d="M126 201 Q256 170 386 201"/>
+    <path d="M119 256 H393"/>
+    <path d="M126 311 Q256 342 386 311"/>
+  </g>
+  <path d="M365 147 A154 154 0 1 0 365 365" fill="none" stroke="#fff" stroke-width="48" stroke-linecap="round"/>
+  <path d="M256 256 H424" fill="none" stroke="#fff" stroke-width="48" stroke-linecap="round"/>
+</svg>

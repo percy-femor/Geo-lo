@@ -4,8 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Geo-Lo • Login</title>
-    <link rel="icon" href="icons/icon-192.png">
-    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <link rel="icon" type="image/svg+xml" href="icons/geolo-mark.svg?v=20261207" sizes="any">
+    <link rel="icon" href="icons/icon-192.png?v=20261207">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20261207">
     <link rel="manifest" href="manifest.php?app=worker">
     <meta name="theme-color" content="#10b981">
     <meta name="mobile-web-app-capable" content="yes">
@@ -22,6 +23,7 @@
         .container{width:100%;max-width:480px;background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;border:var(--border)}
         .header{padding:24px 20px;text-align:center;background:linear-gradient(90deg,rgba(16,163,74,.15),rgba(16,163,74,.05))}
         .header h1{font-size:26px;margin-bottom:8px;font-weight:700}
+        .brand-logo{width:min(240px,78%);height:auto;display:block;margin:0 auto 8px;padding:5px 10px;background:#062f29;border-radius:10px}
         .header p{font-size:14px;opacity:.85;font-weight:500;color:var(--muted)}
         .content{padding:28px}
         .input{width:100%;padding:16px 18px;border:2px solid rgba(147,179,165,.2);border-radius:14px;margin-bottom:18px;font-size:16px;background:rgba(255,255,255,.06);color:var(--text);transition:.2s}
@@ -333,7 +335,7 @@
 <body class="light">
     <div class="container">
         <div class="header">
-            <h1>Geo-Lo Login</h1>
+            <h1><img src="icons/geolo-logo.svg" alt="Geo-Lo" class="brand-logo"><span>Login</span></h1>
             <p id="headerSub">Access your attendance</p>
         </div>
         <div class="content">

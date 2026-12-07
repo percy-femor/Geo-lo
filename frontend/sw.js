@@ -4,7 +4,7 @@
 // check-in page stay crisp on repeat visits and degrade gracefully offline.
 // Anything under /api/ is deliberately left untouched: attendance, face and
 // session data must always be live, never served from a cache.
-const VERSION = 'geolo-v3';
+const VERSION = 'geolo-v4';
 const SHELL_CACHE = VERSION + '-shell';
 const OFFLINE_URL = 'offline.html';
 
@@ -24,7 +24,9 @@ const SHELL = [
     'icons/icon-512.png',
     'icons/icon-maskable-192.png',
     'icons/icon-maskable-512.png',
-    'icons/apple-touch-icon.png'
+    'icons/apple-touch-icon.png',
+    'icons/geolo-logo.svg',
+    'icons/geolo-mark.svg'
 ];
 
 self.addEventListener('install', (event) => {
