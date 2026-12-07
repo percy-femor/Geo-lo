@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Geo-Lo — Official Public Launch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* ============================================================
+     GEO-LO LAUNCH FLYER
+     Edit the text directly in the markup below.
+     Brand colours are defined once in :root.
+     Print / export: Ctrl+P -> "Save as PDF" (A4 portrait).
+     ============================================================ */
+  :root{
+    --base:#071a13;
+    --surface:#0f231a;
+    --surface-2:#0a2018;
+    --line:rgba(52,211,153,.18);
+    --brand-100:#d1fae5;
+    --brand-300:#6ee7b7;
+    --brand-400:#34d399;
+    --brand-500:#10b981;
+    --brand-600:#059669;
+    --brand-900:#064e3b;
+    --mint:#ecfdf5;
+    --text:#e6f2ec;
+    --muted:#9fb8ac;
+    --globe:#142f36;
+    --ring:#65cf70;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{
+    background:#04120d;
+    font-family:'Inter',system-ui,-apple-system,'Segoe UI',Arial,sans-serif;
+    color:var(--text);
+    -webkit-font-smoothing:antialiased;
+  }
+  body{display:flex;justify-content:center;padding:28px 16px}
+
+  /* ---- Flyer canvas: 2:3 portrait (edit size here) ---- */
+  .page{
+    position:relative;
+    width:800px;
+    min-height:1200px;
+    overflow:hidden;
+    border-radius:26px;
+    border:1px solid var(--line);
+    background:
+      radial-gradient(900px 520px at 80% -8%, rgba(16,185,129,.22), transparent 60%),
+      radial-gradient(700px 620px at -12% 108%, rgba(5,150,105,.18), transparent 62%),
+      linear-gradient(180deg,var(--surface) 0%, var(--base) 58%);
+    box-shadow:0 40px 120px rgba(0,0,0,.6);
+    display:flex;
+    flex-direction:column;
+    padding:52px 54px 44px;
+  }
+  /* subtle grid overlay */
+  .page::before{
+    content:"";
+    position:absolute;inset:0;
+    background-image:
+      linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+    background-size:44px 44px;
+    -webkit-mask-image:radial-gradient(120% 85% at 50% 0%, #000 40%, transparent 100%);
+            mask-image:radial-gradient(120% 85% at 50% 0%, #000 40%, transparent 100%);
+    pointer-events:none;
+  }
+  .content{position:relative;z-index:2;display:flex;flex-direction:column;flex:1}
+
+  /* ---------------- Header ---------------- */
+  .brand{display:flex;align-items:center;gap:16px}
+  .mark{width:62px;height:62px;flex:0 0 auto;filter:drop-shadow(0 6px 18px rgba(16,185,129,.35))}
+  .wordmark{
+    font-family:'Outfit',sans-serif;font-weight:800;font-size:40px;
+    letter-spacing:-1.4px;line-height:1;color:#fff;
+  }
+  .wordmark .dot{color:var(--brand-400)}
+  .tag{
+    margin-left:auto;display:inline-flex;align-items:center;gap:8px;
+    padding:8px 16px;border-radius:999px;
+    background:rgba(52,211,153,.1);border:1px solid var(--line);
+    font-size:13px;font-weight:600;color:var(--brand-300);letter-spacing:.4px;
+  }
+  .tag .pulse{width:8px;height:8px;border-radius:50%;background:var(--brand-400);box-shadow:0 0 0 0 rgba(52,211,153,.6);animation:pulse 2s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.55)}70%{box-shadow:0 0 0 10px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}
+
+  /* ---------------- Hero ---------------- */
+  .eyebrow{
+    margin-top:44px;
+    display:inline-flex;align-items:center;gap:12px;align-self:flex-start;
+    padding:8px 18px;border-radius:999px;
+    background:linear-gradient(90deg,rgba(52,211,153,.16),rgba(16,185,129,.06));
+    border:1px solid var(--line);
+    font-weight:700;font-size:14px;letter-spacing:2.4px;text-transform:uppercase;color:var(--brand-300);
+  }
+  .headline{
+    font-family:'Outfit',sans-serif;font-weight:900;
+    font-size:74px;line-height:1.02;letter-spacing:-2.4px;
+    margin-top:22px;color:#fff;
+  }
+  .headline .grad{
+    background:linear-gradient(100deg,var(--brand-300),var(--brand-500) 55%,var(--brand-600));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .subhead{
+    font-family:'Outfit',sans-serif;font-weight:600;
+    font-size:26px;color:var(--brand-100);margin-top:18px;letter-spacing:-.3px;
+  }
+  .lede{
+    font-size:17px;line-height:1.62;color:var(--muted);
+    max-width:620px;margin-top:18px;
+  }
+
+  /* ---------------- Launch banner ---------------- */
+  .banner{
+    margin-top:30px;
+    display:flex;align-items:center;gap:18px;
+    padding:20px 24px;border-radius:18px;
+    background:linear-gradient(90deg,rgba(16,185,129,.16),rgba(16,185,129,0) 70%),var(--surface-2);
+    border:1px solid var(--line);
+  }
+  .banner .rocker{flex:0 0 auto;width:46px;height:46px;display:grid;place-items:center;border-radius:14px;background:rgba(52,211,153,.12);border:1px solid var(--line)}
+  .banner .rocker svg{width:26px;height:26px;stroke:var(--brand-400)}
+  .banner h3{font-family:'Outfit',sans-serif;font-size:20px;font-weight:700;color:#fff}
+  .banner p{font-size:14px;color:var(--muted);margin-top:2px}
+  .banner .date{
+    margin-left:auto;text-align:right;font-family:'Outfit',sans-serif;font-weight:700;
+    color:var(--brand-300);line-height:1.15;
+  }
+  .banner .date .d{font-size:22px}
+  .banner .date .m{font-size:12px;letter-spacing:1.6px;text-transform:uppercase;color:var(--muted);font-weight:600}
+
+  /* ---------------- Feature grid ---------------- */
+  .section-label{
+    margin-top:40px;margin-bottom:18px;
+    font-weight:700;font-size:13px;letter-spacing:2.2px;text-transform:uppercase;color:var(--brand-300);
+  }
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .card{
+    padding:20px;border-radius:16px;
+    background:rgba(255,255,255,.028);
+    border:1px solid rgba(255,255,255,.06);
+  }
+  .card .ico{
+    width:40px;height:40px;border-radius:11px;display:grid;place-items:center;
+    background:rgba(52,211,153,.1);border:1px solid var(--line);margin-bottom:14px;
+  }
+  .card .ico svg{width:20px;height:20px;stroke:var(--brand-400)}
+  .card h4{font-family:'Outfit',sans-serif;font-size:17px;font-weight:700;color:#fff;margin-bottom:6px}
+  .card p{font-size:13px;line-height:1.5;color:var(--muted)}
+
+  /* ---------------- CTA / contact ---------------- */
+  .cta{
+    margin-top:auto;padding-top:30px;
+    display:flex;align-items:center;justify-content:space-between;gap:24px;
+    border-top:1px solid rgba(255,255,255,.08);
+  }
+  .cta .cta-text h3{font-family:'Outfit',sans-serif;font-size:24px;font-weight:800;color:#fff;letter-spacing:-.4px}
+  .cta .cta-text p{font-size:15px;color:var(--muted);margin-top:6px}
+  .cta .cta-text a{color:var(--brand-300);text-decoration:none;font-weight:600}
+  .cta .cta-text a:hover{text-decoration:underline}
+  .pill-cta{
+    flex:0 0 auto;font-family:'Outfit',sans-serif;font-weight:700;font-size:17px;color:#052e21;
+    background:linear-gradient(100deg,var(--brand-400),var(--brand-600));
+    padding:16px 30px;border-radius:999px;
+    box-shadow:0 12px 34px rgba(16,185,129,.32);
+    white-space:nowrap;
+  }
+  .footer{
+    margin-top:22px;display:flex;align-items:center;justify-content:space-between;gap:16px;
+    font-size:12.5px;color:#6f8a7e;letter-spacing:.3px;
+  }
+  .footer .sep{opacity:.5}
+
+  @media (max-width:860px){
+    body{padding:0}
+    .page{width:100%;min-height:auto;border-radius:0;padding:34px 26px 30px}
+    .headline{font-size:48px;letter-spacing:-1.4px}
+    .subhead{font-size:21px}
+    .grid{grid-template-columns:1fr}
+    .cta{flex-direction:column;align-items:flex-start}
+  }
+
+  /* ---- A4 portrait export ---- */
+  @page{size:A4 portrait;margin:0}
+  @media print{
+    html,body{background:#fff}
+    body{padding:0;display:block}
+    .page{
+      width:210mm;min-height:297mm;border-radius:0;border:0;box-shadow:none;
+      padding:14mm 13mm 11mm;
+    }
+  }
+</style>
+</head>
+<body>
+  <main class="page">
+    <div class="content">
+
+      <!-- ============ HEADER ============ -->
+      <header class="brand">
+        <svg class="mark" viewBox="0 0 512 512" role="img" aria-label="Geo-Lo">
+          <circle cx="256" cy="256" r="218" fill="none" stroke="#65cf70" stroke-width="10"/>
+          <circle cx="256" cy="256" r="137" fill="#142f36"/>
+          <g fill="none" stroke="#56a95f" stroke-width="9">
+            <ellipse cx="256" cy="256" rx="54" ry="137"/>
+            <ellipse cx="256" cy="256" rx="101" ry="137"/>
+            <path d="M126 201 Q256 170 386 201"/>
+            <path d="M119 256 H393"/>
+            <path d="M126 311 Q256 342 386 311"/>
+          </g>
+          <path d="M365 147 A154 154 0 1 0 365 365" fill="none" stroke="#fff" stroke-width="48" stroke-linecap="round"/>
+          <path d="M256 256 H424" fill="none" stroke="#fff" stroke-width="48" stroke-linecap="round"/>
+        </svg>
+        <div class="wordmark">Geo-Lo<span class="dot">.</span></div>
+        <div class="tag"><span class="pulse"></span> V1.0</div>
+      </header>
+
+      <!-- ============ HERO ============ -->
+      <div class="eyebrow">Official Public Launch</div>
+
+      <h1 class="headline">
+        Geo-Lo is now<br>
+        <span class="grad">live to the public.</span>
+      </h1>
+
+      <p class="subhead">Trusted punches. Zero guesswork &mdash; starting today.</p>
+
+      <p class="lede">
+        The multi-tenant, geofence-based attendance platform that validates every
+        check-in with GPS polygons, facial verification and device fingerprinting.
+        Finally, a clock you can trust.
+      </p>
+
+      <!-- ============ LAUNCH BANNER ============ -->
+      <div class="banner">
+        <div class="rocker">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/>
+            <path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/>
+            <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/>
+            <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>
+          </svg>
+        </div>
+        <div>
+          <h3>Opening to everyone today</h3>
+          <p>Sign up free and start tracking in minutes. No client trust required.</p>
+        </div>
+        <div class="date">
+          <div class="d" id="launch-day">&nbsp;</div>
+          <div class="m" id="launch-month">&nbsp;</div>
+        </div>
+      </div>
+
+      <!-- ============ FEATURES ============ -->
+      <div class="section-label">What you get</div>
+      <div class="grid">
+        <div class="card">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 20l-5.447-2.724A1 1 0 0 1 3 16.382V5.618a1 1 0 0 1 1.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0 0 21 18.382V7.618a1 1 0 0 0-.553-.894L15 4m0 13V4m0 0L9 7"/></svg></div>
+          <h4>Polygon Geofencing</h4>
+          <p>Define exact work areas on satellite imagery. Server-side ray-casting confirms every worker is truly inside the boundary.</p>
+        </div>
+        <div class="card">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.121 17.804A13.937 13.937 0 0 1 12 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm6 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/></svg></div>
+          <h4>Server-Side Face Check</h4>
+          <p>Spoofing is blocked. Each check-in is verified against the enrolled template &mdash; raw images are never stored.</p>
+        </div>
+        <div class="card">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18h.01M8 21h8a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2z"/></svg></div>
+          <h4>Device Binding</h4>
+          <p>A worker is tied to one phone via a SHA-256 fingerprint. A different device trying the account is blocked.</p>
+        </div>
+        <div class="card">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg></div>
+          <h4>GPS Sanity Check</h4>
+          <p>Impossible travel is caught. Speeds over 180 km/h between punches are blocked and flagged as anomalies.</p>
+        </div>
+        <div class="card">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2z"/></svg></div>
+          <h4>Payroll Ready</h4>
+          <p>Export any date range to CSV or Excel. Overtime, breaks and missed checkouts are calculated automatically.</p>
+        </div>
+        <div class="card">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21V5a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5m-4 0h4"/></svg></div>
+          <h4>Multi-Tenant Architecture</h4>
+          <p>One backend, three consoles &mdash; owners, org admins and workers. Every record is isolated per organization.</p>
+        </div>
+      </div>
+
+      <!-- ============ CTA + CONTACT ============ -->
+      <div class="cta">
+        <div class="cta-text">
+          <h3>Ready to secure your attendance?</h3>
+          <p>Get started free today, or reach us at
+            <a href="mailto:percygalley93@gmail.com">percygalley93@gmail.com</a>
+          </p>
+        </div>
+        <div class="pill-cta">Start free</div>
+      </div>
+
+      <div class="footer">
+        <span>Geo-Lo V1.0 <span class="sep">|</span> Official public launch</span>
+        <span>percygalley93@gmail.com</span>
+      </div>
+
+    </div>
+  </main>
+
+  <script>
+    // Auto-fill the launch date with today's date so the flyer always says "today".
+    // To hard-code a date instead, just edit the text in .banner .date directly.
+    (function () {
+      var now = new Date();
+      var day = document.getElementById('launch-day');
+      var month = document.getElementById('launch-month');
+      if (day && month) {
+        day.textContent = now.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+        month.textContent = now.toLocaleDateString(undefined, { year: 'numeric' });
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Geo-Lo — Launch (Instagram 1:1)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* ============================================================
+     GEO-LO LAUNCH FLYER — INSTAGRAM SQUARE (1080 x 1080)
+     Edit text directly in the markup. Colours live in :root.
+     ============================================================ */
+  :root{
+    --base:#071a13;
+    --surface:#0f231a;
+    --surface-2:#0a2018;
+    --line:rgba(52,211,153,.18);
+    --brand-100:#d1fae5;
+    --brand-300:#6ee7b7;
+    --brand-400:#34d399;
+    --brand-500:#10b981;
+    --brand-600:#059669;
+    --text:#e6f2ec;
+    --muted:#9fb8ac;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:#04120d}
+  body{font-family:'Inter',system-ui,-apple-system,'Segoe UI',Arial,sans-serif;color:var(--text);-webkit-font-smoothing:antialiased}
+
+  .canvas{
+    position:relative;width:1080px;height:1080px;overflow:hidden;
+    background:
+      radial-gradient(820px 560px at 82% -12%, rgba(16,185,129,.24), transparent 62%),
+      radial-gradient(760px 640px at -14% 112%, rgba(5,150,105,.20), transparent 64%),
+      linear-gradient(180deg,var(--surface) 0%, var(--base) 60%);
+    display:flex;flex-direction:column;
+    padding:64px 68px 56px;
+  }
+  .canvas::before{
+    content:"";position:absolute;inset:0;
+    background-image:
+      linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+    background-size:54px 54px;
+    -webkit-mask-image:radial-gradient(120% 80% at 50% 0%, #000 38%, transparent 100%);
+            mask-image:radial-gradient(120% 80% at 50% 0%, #000 38%, transparent 100%);
+    pointer-events:none;
+  }
+  .inner{position:relative;z-index:2;display:flex;flex-direction:column;height:100%}
+
+  /* ---------- Header ---------- */
+  .brand{display:flex;align-items:center;gap:16px}
+  .mark{width:66px;height:66px;filter:drop-shadow(0 6px 18px rgba(16,185,129,.35))}
+  .wordmark{font-family:'Outfit',sans-serif;font-weight:800;font-size:42px;letter-spacing:-1.5px;color:#fff;line-height:1}
+  .wordmark .dot{color:var(--brand-400)}
+  .tag{margin-left:auto;display:inline-flex;align-items:center;gap:8px;padding:9px 18px;border-radius:999px;
+       background:rgba(52,211,153,.1);border:1px solid var(--line);font-size:14px;font-weight:600;color:var(--brand-300);letter-spacing:.4px}
+  .tag .pulse{width:9px;height:9px;border-radius:50%;background:var(--brand-400);animation:pulse 2s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.55)}70%{box-shadow:0 0 0 12px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}
+
+  /* ---------- Hero ---------- */
+  .hero{margin-top:52px}
+  .eyebrow{display:inline-flex;align-items:center;gap:10px;padding:9px 20px;border-radius:999px;
+    background:linear-gradient(90deg,rgba(52,211,153,.16),rgba(16,185,129,.05));border:1px solid var(--line);
+    font-weight:700;font-size:15px;letter-spacing:3px;text-transform:uppercase;color:var(--brand-300)}
+  .headline{font-family:'Outfit',sans-serif;font-weight:900;font-size:88px;line-height:1.0;letter-spacing:-3px;margin-top:24px;color:#fff}
+  .headline .grad{display:block;background:linear-gradient(100deg,var(--brand-300),var(--brand-500) 55%,var(--brand-600));
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .subhead{font-family:'Outfit',sans-serif;font-weight:600;font-size:30px;color:var(--brand-100);margin-top:24px;letter-spacing:-.4px}
+
+  /* ---------- Highlights ---------- */
+  .section-label{margin-top:40px;margin-bottom:16px;font-weight:700;font-size:14px;letter-spacing:2.6px;text-transform:uppercase;color:var(--brand-300)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .card{display:flex;align-items:center;gap:14px;padding:16px 18px;border-radius:15px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06)}
+  .card .ico{flex:0 0 auto;width:40px;height:40px;border-radius:11px;display:grid;place-items:center;background:rgba(52,211,153,.1);border:1px solid var(--line)}
+  .card .ico svg{width:20px;height:20px;stroke:var(--brand-400)}
+  .card b{font-family:'Outfit',sans-serif;font-size:18px;font-weight:700;color:#fff}
+
+  /* ---------- Footer banner ---------- */
+  .footer{margin-top:auto;padding-top:30px}
+  .banner{display:flex;align-items:center;gap:16px;padding:18px 22px;border-radius:16px;
+    background:linear-gradient(90deg,rgba(16,185,129,.16),rgba(16,185,129,0) 72%),var(--surface-2);border:1px solid var(--line)}
+  .banner h3{font-family:'Outfit',sans-serif;font-size:22px;font-weight:700;color:#fff}
+  .banner p{font-size:14.5px;color:var(--muted);margin-top:3px}
+  .banner a{color:var(--brand-300);text-decoration:none;font-weight:600}
+  .banner .date{margin-left:auto;text-align:right;font-family:'Outfit',sans-serif;font-weight:700;color:var(--brand-300);line-height:1.1}
+  .banner .date .d{font-size:26px}
+  .banner .date .m{font-size:12px;letter-spacing:1.8px;text-transform:uppercase;color:var(--muted);font-weight:600}
+  .cta-row{display:flex;align-items:center;justify-content:space-between;margin-top:20px}
+  .cta-row .handle{font-size:14px;color:#6f8a7e;letter-spacing:.4px}
+  .pill-cta{font-family:'Outfit',sans-serif;font-weight:700;font-size:19px;color:#052e21;
+    background:linear-gradient(100deg,var(--brand-400),var(--brand-600));padding:16px 34px;border-radius:999px;
+    box-shadow:0 14px 36px rgba(16,185,129,.32)}
+</style>
+</head>
+<body>
+  <div class="canvas">
+    <div class="inner">
+
+      <!-- ============ HEADER ============ -->
+      <header class="brand">
+        <svg class="mark" viewBox="0 0 512 512" role="img" aria-label="Geo-Lo">
+          <circle cx="256" cy="256" r="218" fill="none" stroke="#65cf70" stroke-width="10"/>
+          <circle cx="256" cy="256" r="137" fill="#142f36"/>
+          <g fill="none" stroke="#56a95f" stroke-width="9">
+            <ellipse cx="256" cy="256" rx="54" ry="137"/>
+            <ellipse cx="256" cy="256" rx="101" ry="137"/>
+            <path d="M126 201 Q256 170 386 201"/>
+            <path d="M119 256 H393"/>
+            <path d="M126 311 Q256 342 386 311"/>
+          </g>
+          <path d="M365 147 A154 154 0 1 0 365 365" fill="none" stroke="#fff" stroke-width="48" stroke-linecap="round"/>
+          <path d="M256 256 H424" fill="none" stroke="#fff" stroke-width="48" stroke-linecap="round"/>
+        </svg>
+        <div class="wordmark">Geo-Lo<span class="dot">.</span></div>
+        <div class="tag"><span class="pulse"></span> V1.0</div>
+      </header>
+
+      <!-- ============ HERO ============ -->
+      <div class="hero">
+        <span class="eyebrow">Official Public Launch</span>
+        <h1 class="headline">
+          Geo-Lo is now live
+          <span class="grad">to the public.</span>
+        </h1>
+        <p class="subhead">Trusted punches. Zero guesswork &mdash; starting today.</p>
+      </div>
+
+      <!-- ============ HIGHLIGHTS ============ -->
+      <div class="section-label">What you get</div>
+      <div class="grid">
+        <div class="card">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 20l-5.447-2.724A1 1 0 0 1 3 16.382V5.618a1 1 0 0 1 1.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0 0 21 18.382V7.618a1 1 0 0 0-.553-.894L15 4m0 13V4m0 0L9 7"/></svg></div>
+          <b>GPS Geofencing</b>
+        </div>
+        <div class="card">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.121 17.804A13.937 13.937 0 0 1 12 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm6 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/></svg></div>
+          <b>Face Verification</b>
+        </div>
+        <div class="card">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18h.01M8 21h8a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2z"/></svg></div>
+          <b>Device Binding</b>
+        </div>
+        <div class="card">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2z"/></svg></div>
+          <b>Payroll Ready</b>
+        </div>
+      </div>
+
+      <!-- ============ FOOTER ============ -->
+      <div class="footer">
+        <div class="banner">
+          <div>
+            <h3>Opening to everyone today</h3>
+            <p>Sign up free, or reach us at <a href="mailto:percygalley93@gmail.com">percygalley93@gmail.com</a></p>
+          </div>
+          <div class="date">
+            <div class="d" id="launch-day">&nbsp;</div>
+            <div class="m" id="launch-month">&nbsp;</div>
+          </div>
+        </div>
+        <div class="cta-row">
+          <span class="handle">Official public launch</span>
+          <span class="pill-cta">Start free</span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    // Auto-fill today's date so the post always says "today".
+    (function () {
+      var now = new Date();
+      var d = document.getElementById('launch-day');
+      var m = document.getElementById('launch-month');
+      if (d && m) {
+        d.textContent = now.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+        m.textContent = now.toLocaleDateString(undefined, { year: 'numeric' });
+      }
+    })();
+  </script>
+</body>
+</html>
