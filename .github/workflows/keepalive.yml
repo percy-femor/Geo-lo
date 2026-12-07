@@ -1,0 +1,53 @@
+# Keeps the Geo-Lo Render web service from spinning down after 15 minutes idle.
+# Render resets its inactivity timer on ANY inbound HTTP request, so this workflow
+# pings the site on a schedule just under 15 minutes.
+#
+# Site URL is https://geo-lo.onrender.com/ by default. To point it elsewhere without
+# editing this file, set a repository variable named SITE_URL:
+#   GitHub repo -> Settings -> Secrets and variables -> Actions -> Variables.
+#
+# NOTE: GitHub's scheduler can run a few minutes late under load. If the site still
+# occasionally sleeps, shorten the interval to every 10 minutes by changing
+# '*/14 * * * *' below to '*/10 * * * *'.
+name: Keep-alive (Render)
+
+on:
+  schedule:
+    - cron: '*/14 * * * *'
+  workflow_dispatch: {}
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Resolve site URL
+        id: resolve
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          set -euo pipefail
+          url="${SITE_URL:-https://geo-lo.onrender.com/}"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Ping site to reset the Render idle timer
+        env:
+          URL: ${{ steps.resolve.outputs.url }}
+        run: |
+          set -euo pipefail
+          ping() { curl -sS -o /dev/null -w '%{http_code}' -L --max-time 120 "$URL"; }
+          code="$(ping || echo 000)"
+          echo "GET $URL -> HTTP $code"
+          if [ "$code" -lt 200 ] || [ "$code" -ge 400 ]; then
+            echo "::warning::First request returned $code (a cold start can be slow). Retrying once..."
+            sleep 30
+            code2="$(ping || echo 000)"
+            echo "Retry GET $URL -> HTTP $code2"
+            if [ "$code2" -lt 200 ] || [ "$code2" -ge 400 ]; then
+              echo "::warning::Still $code2 after retry. The request itself still wakes the service, so the next scheduled run should recover."
+            fi
+          fi
