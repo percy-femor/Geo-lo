@@ -87,6 +87,11 @@
             msg.textContent=text||'';
             msg.className='message '+(type||'error');
         }
+        function faceFailureText(result){
+            const message=GeoFace.failureMessage(result&&result.reason);
+            const detail=result&&result.detail?String(result.detail).slice(0,220):'';
+            return detail?message+' Diagnostic: '+detail:message;
+        }
 
         async function login(btn){
             const organization=document.getElementById('loginOrg').value.trim();
@@ -127,7 +132,7 @@
             try{
                 await GeoFace.ready();
             }catch(e){
-                faceMsg(GeoFace.failureMessage('model_error'),'error');
+                faceMsg(faceFailureText({reason:'model_error',detail:e&&e.message}),'error');
                 btn.disabled=false;
                 btn.textContent='Retry';
                 return;
@@ -243,7 +248,7 @@
                     showPrompt(false);
                     FaceState.busy=false;
                     resetFaceButton(btn);
-                    faceMsg(GeoFace.failureMessage(live.reason),'error');
+                    faceMsg(faceFailureText(live),'error');
                     return;
                 }
                 // Liveness passed: freeze the frame so the worker sees exactly what was captured.
@@ -261,7 +266,7 @@
                     showLiveStage();
                     FaceState.busy=false;
                     resetFaceButton(btn);
-                    faceMsg(GeoFace.failureMessage(read.reason),'error');
+                    faceMsg(faceFailureText(read),'error');
                     return;
                 }
                 await submitFace(read.descriptor,btn);
@@ -272,7 +277,7 @@
                 showLiveStage();
                 FaceState.busy=false;
                 resetFaceButton(btn);
-                faceMsg(GeoFace.failureMessage('model_error'),'error');
+                faceMsg(faceFailureText({reason:'model_error',detail:error&&error.message}),'error');
             }
         }
 
