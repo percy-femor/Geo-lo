@@ -69,8 +69,8 @@ $months       = sitePlanMonths($input['months'] ?? 1);
 $reference    = trim((string) ($input['reference'] ?? ''));
 
 // Server-side price table — must mirror PLANS in index.html.
-$PRICES = ['free' => 0, 'pro' => 100, 'ultra' => 300, 'test' => 3];
-$NAMES  = ['free' => 'Free', 'pro' => 'Pro', 'ultra' => 'Ultra', 'test' => 'Test'];
+$PRICES = ['free' => 0, 'pro' => 100, 'ultra' => 300];
+$NAMES  = ['free' => 'Free', 'pro' => 'Pro', 'ultra' => 'Ultra'];
 
 if (!isset($PRICES[$planKey])) {
     $planKey = 'free';
