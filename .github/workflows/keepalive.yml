@@ -6,14 +6,15 @@
 # editing this file, set a repository variable named SITE_URL:
 #   GitHub repo -> Settings -> Secrets and variables -> Actions -> Variables.
 #
-# NOTE: GitHub's scheduler can run a few minutes late under load. If the site still
-# occasionally sleeps, shorten the interval to every 10 minutes by changing
-# '*/14 * * * *' below to '*/10 * * * *'.
+# Why every 10 minutes, not 14:
+# Render sleeps after 15 idle minutes. GitHub's cron scheduler is usually 1-5 min
+# late, so a 14-minute interval can stretch past 15 and let the service sleep.
+# 10 minutes gives a safe 5-minute buffer.
 name: Keep-alive (Render)
 
 on:
   schedule:
-    - cron: '*/14 * * * *'
+    - cron: '*/10 * * * *'
   workflow_dispatch: {}
 
 concurrency:
@@ -39,15 +40,25 @@ jobs:
           URL: ${{ steps.resolve.outputs.url }}
         run: |
           set -euo pipefail
-          ping() { curl -sS -o /dev/null -w '%{http_code}' -L --max-time 120 "$URL"; }
-          code="$(ping || echo 000)"
-          echo "GET $URL -> HTTP $code"
-          if [ "$code" -lt 200 ] || [ "$code" -ge 400 ]; then
-            echo "::warning::First request returned $code (a cold start can be slow). Retrying once..."
+          # Strip trailing slash so we can append paths cleanly.
+          base="${URL%/}"
+          ping() { curl -sS -o /dev/null -w '%{http_code}' -L --max-time 120 "$1"; }
+
+          # 1) Homepage — resets the Render idle timer on the first byte back.
+          code="$(ping "$base/" || echo 000)"
+          echo "GET $base/ -> HTTP $code"
+
+          # 2) A PHP endpoint — ensures the Apache/PHP container and TiDB stay warm,
+          #    not just the static file cache.
+          api="$(ping "$base/api/plans.php" || echo 000)"
+          echo "GET $base/api/plans.php -> HTTP $api"
+
+          if { [ "$code" -lt 200 ] || [ "$code" -ge 400 ]; } && { [ "$api" -lt 200 ] || [ "$api" -ge 400 ]; }; then
+            echo "::warning::Both requests failed or returned non-2xx (likely a cold start). Retrying once after 30s..."
             sleep 30
-            code2="$(ping || echo 000)"
-            echo "Retry GET $URL -> HTTP $code2"
+            code2="$(ping "$base/" || echo 000)"
+            echo "Retry GET $base/ -> HTTP $code2"
             if [ "$code2" -lt 200 ] || [ "$code2" -ge 400 ]; then
-              echo "::warning::Still $code2 after retry. The request itself still wakes the service, so the next scheduled run should recover."
+              echo "::warning::Still $code2 after retry. The requests still wake the service, so the next scheduled run should recover."
             fi
           fi
