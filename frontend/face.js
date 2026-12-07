@@ -145,10 +145,10 @@
 
         while (Date.now() - started < timeoutMs) {
             const state = { progress: 0, hint: 'Look straight at the camera with your whole face in view.' };
-            const result = await window.faceapi
-                .detectSingleFace(input, detectorOptions())
-                .withFaceLandmarks(true)
-                .catch(function () { return null; });
+            const results = await Promise.resolve(
+                window.faceapi.detectAllFaces(input, detectorOptions()).withFaceLandmarks(true)
+            ).catch(function () { return []; });
+            const result = results && results.length ? results[0] : null;
 
             const offset = result ? noseOffset(result) : null;
             if (offset !== null) {
