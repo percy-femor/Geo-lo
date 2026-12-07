@@ -30,9 +30,14 @@ function geoloPlanDefinitions() {
             'limits' => $unlimited,
             'features' => $everything
         ],
-        // A live-payment smoke test rather than a product tier, so it gets Free's
-        // allowances and never more.
-        'test' => ['name' => 'Test'] + $freeTier
+        // A live-payment smoke test rather than a product tier. It is granted unlimited
+        // allowances and never lapses (see geoloPlanHasExpiry) so the whole product can
+        // be exercised end-to-end from a single GHS 3 payment.
+        'test' => [
+            'name' => 'Test',
+            'limits' => $unlimited,
+            'features' => $everything
+        ]
     ];
 }
 
@@ -150,10 +155,12 @@ function geoloPlanReminderDays() {
     return [7, 3, 1];
 }
 
-// Free is the floor of the ladder, so it never lapses. Everything above it is paid and
-// carries an expiry that the owner console or a payment webhook keeps pushing out.
+// Free is the floor of the ladder, so it never lapses; Test is a non-expiring smoke-test
+// tier. Everything else is paid and carries an expiry that the owner console or a payment
+// webhook keeps pushing out.
 function geoloPlanHasExpiry($planKey) {
-    return geoloPlanKey($planKey) !== 'free';
+    $key = geoloPlanKey($planKey);
+    return $key !== 'free' && $key !== 'test';
 }
 
 // How many months a single payment may buy. A company picks any whole number of

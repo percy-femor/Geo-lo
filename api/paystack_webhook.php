@@ -119,7 +119,13 @@ if (in_array($metaPlan, $paidPlans, true)) {
     $planKey = 'pro';
 }
 
-$expires = geoloRenewOrgPlan($db, $orgId, $planKey, geoloPlanMonths($meta['months'] ?? 1));
+// A non-expiring plan (Test) is granted outright; a paid plan gets a fresh expiry.
+if (geoloPlanHasExpiry($planKey)) {
+    $expires = geoloRenewOrgPlan($db, $orgId, $planKey, geoloPlanMonths($meta['months'] ?? 1));
+} else {
+    geoloSetOrgPlan($db, $orgId, $planKey, null);
+    $expires = null;
+}
 
 writeAudit($db, ['role' => 'system'], 'renew', 'organization', $orgId, [
     'plan' => $planKey,
@@ -131,10 +137,14 @@ writeAudit($db, ['role' => 'system'], 'renew', 'organization', $orgId, [
     'organization_id' => $orgId
 ]);
 
+$validity = $expires
+    ? 'Your ' . geoloPlanName($planKey) . ' plan now runs until ' . date('j M Y', strtotime($expires)) . '.'
+    : 'Your ' . geoloPlanName($planKey) . ' plan is active with no expiry.';
+
 geoloSendPlanEmail($db, $org, 'Your Geo-Lo plan has been renewed', 'Payment received — your plan is renewed', [
     'We received your payment of ' . (string)($data['currency'] ?? 'GHS') . ' '
         . number_format(((float)($data['amount'] ?? 0)) / 100, 2) . '.',
-    'Your ' . geoloPlanName($planKey) . ' plan now runs until ' . date('j M Y', strtotime($expires)) . '.',
+    $validity,
     'Thank you for using Geo-Lo.'
 ]);
 

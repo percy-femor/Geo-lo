@@ -707,6 +707,19 @@
                             Pay now
                         </button>
                         <p id="payment-status" class="hidden text-xs mt-3"></p>
+
+                        <!-- Recovery for a payment that went through but could not be verified
+                             (e.g. the network dropped right after the mobile-money PIN). -->
+                        <div id="payment-recover" class="hidden mt-3 pt-3 border-t border-white/10">
+                            <button type="button" id="recover-toggle" class="text-xs text-brand-300 hover:text-brand-200 underline">Paid but not verified? Recover your payment</button>
+                            <div id="recover-box" class="hidden mt-2">
+                                <p class="text-xs text-gray-400 mb-2">Enter the transaction reference from your Paystack receipt and we'll re-check it — no need to pay again.</p>
+                                <div class="flex gap-2">
+                                    <input id="recover-ref" type="text" autocomplete="off" placeholder="e.g. gld_xxxxxxxxxxxx" class="flex-1 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition-colors">
+                                    <button type="button" id="recover-btn" class="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 text-white text-xs font-medium whitespace-nowrap">Verify</button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Honeypot (spam protection for Web3Forms) -->
@@ -888,12 +901,44 @@
         const paymentBadge = document.getElementById('payment-badge');
         const paymentStatus = document.getElementById('payment-status');
         const payBtn = document.getElementById('pay-btn');
+        const recoverWrap = document.getElementById('payment-recover');
+        const recoverBox = document.getElementById('recover-box');
+        const recoverToggle = document.getElementById('recover-toggle');
+        const recoverRef = document.getElementById('recover-ref');
+        const recoverBtn = document.getElementById('recover-btn');
 
         // Payment state for the current form session
         let selectedPlan = 'free';
         let paymentVerified = false;
         let paymentReference = null;
         let paidAmount = 0;
+
+        // A started payment's reference is kept for this tab, so a reload — or a network
+        // drop right after the MoMo PIN — does not lose it. It is what the recover box
+        // re-checks, so the visitor never has to pay twice.
+        const REF_KEY = 'geolo_pending_ref';
+        function rememberReference(ref) { try { sessionStorage.setItem(REF_KEY, ref); } catch (e) {} }
+        function storedReference() { try { return sessionStorage.getItem(REF_KEY) || ''; } catch (e) { return ''; } }
+        function clearStoredReference() { try { sessionStorage.removeItem(REF_KEY); } catch (e) {} }
+
+        // Reveal the "Paid but not verified?" link for a paid plan, without opening the box.
+        function showRecoveryLink() {
+            if (!recoverWrap) return;
+            recoverWrap.classList.remove('hidden');
+            if (recoverRef && !recoverRef.value) recoverRef.value = storedReference();
+        }
+        // Open the box with the input, used after a failed verification.
+        function revealRecoverBox(prefill) {
+            if (!recoverWrap) return;
+            recoverWrap.classList.remove('hidden');
+            recoverBox.classList.remove('hidden');
+            if (prefill && recoverRef) recoverRef.value = prefill;
+        }
+        function hideRecovery() {
+            if (!recoverWrap) return;
+            recoverWrap.classList.add('hidden');
+            recoverBox.classList.add('hidden');
+        }
 
         // Build the plan selector inside the modal form from the same PLANS config
         function renderPlanOptions() {
@@ -968,6 +1013,7 @@
                 paymentPlanLabel.textContent = 'Free plan — no payment required.';
                 payBtn.classList.add('hidden');
                 submitBtn.disabled = false;
+                hideRecovery();
             } else {
                 paymentPlanLabel.textContent = 'Pay GHS ' + total.toFixed(2) + ' for ' + months +
                     ' month' + (months > 1 ? 's' : '') + ' of the ' + plan.name + ' plan.';
@@ -975,6 +1021,7 @@
                 payBtn.disabled = false;
                 payBtn.textContent = 'Pay GHS ' + total.toFixed(2);
                 submitBtn.disabled = !paymentVerified;
+                showRecoveryLink();
             }
             updateBillingSummary(plan, months, total);
         }
@@ -1141,45 +1188,114 @@
             });
         });
 
+        // Ask the server to verify a reference, retrying the failures that are worth
+        // retrying: a dropped connection, or a 5xx while a sleeping Render instance wakes.
+        // A definitive answer (success, or a real rejection like an amount mismatch) is
+        // returned straight away and never retried.
+        async function verifyWithRetry(reference, months, attempts = 3) {
+            const expected = planTermTotal(PLANS[selectedPlan], months);
+            let message = 'We could not verify this payment with Paystack.';
+            for (let attempt = 1; attempt <= attempts; attempt++) {
+                try {
+                    const res = await fetch(VERIFY_ENDPOINT, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                        body: JSON.stringify({ reference: reference, plan: selectedPlan, months: months })
+                    });
+                    let data = null;
+                    try { data = await res.json(); } catch (e) { data = null; }
+                    if (!res.ok && res.status >= 500) {
+                        message = 'The server is waking up.';
+                    } else {
+                        return { res: res, data: data, expected: expected, message: null };
+                    }
+                } catch (err) {
+                    message = 'A network problem stopped us reaching the server.';
+                }
+                if (attempt < attempts) {
+                    setPaymentStatus(message + ' Retrying (' + attempt + '/' + (attempts - 1) + ')...', 'success');
+                    await new Promise((r) => setTimeout(r, attempt * 1500));
+                }
+            }
+            return { res: null, data: null, expected: expected, message: message };
+        }
+
+        // Records a verified payment and unlocks the submit button.
+        function applyVerifiedPayment(reference, amount) {
+            paymentVerified = true;
+            paymentReference = reference;
+            paidAmount = Number(amount);
+            submitBtn.disabled = false;
+            setPaymentBadge(true);
+            payBtn.classList.add('hidden');
+            clearStoredReference();
+            hideRecovery();
+            setPaymentStatus('Payment verified. You can now submit your request.', 'success');
+        }
+
         // Confirm the transaction with Paystack via our server before enabling submit
         async function verifyPayment(reference, plan, months) {
             const expected = planTermTotal(plan, months);
             payBtn.disabled = true;
             payBtn.textContent = 'Verifying...';
             setPaymentStatus('Verifying your payment with Paystack...', 'success');
+            rememberReference(reference);
 
-            try {
-                const res = await fetch(VERIFY_ENDPOINT, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-                    body: JSON.stringify({ reference: reference, plan: selectedPlan, months: months })
-                });
-                const data = await res.json();
+            const result = await verifyWithRetry(reference, months);
 
-                if (res.ok && data.status === 'success' && Number(data.amount) + 0.001 >= expected) {
-                    paymentVerified = true;
-                    paymentReference = data.reference || reference;
-                    paidAmount = Number(data.amount);
-                    submitBtn.disabled = false;
-                    setPaymentBadge(true);
-                    payBtn.classList.add('hidden');
-                    setPaymentStatus('Payment verified. You can now submit your request.', 'success');
-                } else {
-                    paymentVerified = false;
-                    submitBtn.disabled = true;
-                    setPaymentBadge(false);
-                    payBtn.disabled = false;
-                    payBtn.textContent = 'Pay GHS ' + expected.toFixed(2);
-                    setPaymentStatus((data && data.message) || 'We could not verify this payment with Paystack.', 'error');
-                }
-            } catch (err) {
-                paymentVerified = false;
-                submitBtn.disabled = true;
-                setPaymentBadge(false);
-                payBtn.disabled = false;
-                payBtn.textContent = 'Pay GHS ' + expected.toFixed(2);
-                setPaymentStatus('Could not reach the verification server. Make sure verify-payment.php is served (e.g. via XAMPP).', 'error');
+            if (result.res && result.res.ok && result.data && result.data.status === 'success'
+                && Number(result.data.amount) + 0.001 >= expected) {
+                applyVerifiedPayment(result.data.reference || reference, result.data.amount);
+                return;
             }
+
+            // Verification did not go through. Keep the reference and open the recover box
+            // so the visitor can re-check it later instead of paying a second time.
+            paymentVerified = false;
+            submitBtn.disabled = true;
+            setPaymentBadge(false);
+            payBtn.disabled = false;
+            payBtn.textContent = 'Pay GHS ' + expected.toFixed(2);
+            setPaymentStatus((result.data && result.data.message) || result.message
+                || 'We could not verify this payment with Paystack.', 'error');
+            revealRecoverBox(reference);
+        }
+
+        // Recover a payment whose verification failed — e.g. the network dropped right after
+        // the mobile-money PIN. The visitor re-enters the reference from their Paystack
+        // receipt and we re-check it, so nothing is lost and no one pays twice.
+        if (recoverToggle) {
+            recoverToggle.addEventListener('click', () => recoverBox.classList.toggle('hidden'));
+        }
+        if (recoverBtn) {
+            recoverBtn.addEventListener('click', async () => {
+                const plan = PLANS[selectedPlan];
+                if (!plan || plan.price === 0) return;
+                const reference = (recoverRef.value || '').trim();
+                if (!reference) {
+                    setPaymentStatus('Enter the transaction reference from your Paystack receipt.', 'error');
+                    recoverRef.focus();
+                    return;
+                }
+                const months = billingMonths();
+                const expected = planTermTotal(plan, months);
+                recoverBtn.disabled = true;
+                const label = recoverBtn.textContent;
+                recoverBtn.textContent = 'Checking...';
+                setPaymentStatus('Re-checking this reference with Paystack...', 'success');
+
+                const result = await verifyWithRetry(reference, months);
+
+                recoverBtn.disabled = false;
+                recoverBtn.textContent = label;
+                if (result.res && result.res.ok && result.data && result.data.status === 'success'
+                    && Number(result.data.amount) + 0.001 >= expected) {
+                    applyVerifiedPayment(result.data.reference || reference, result.data.amount);
+                } else {
+                    setPaymentStatus((result.data && result.data.message) || result.message
+                        || 'That reference could not be verified. Check it and try again.', 'error');
+                }
+            });
         }
 
         /* ----- Email validation ----- */

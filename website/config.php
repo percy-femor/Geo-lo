@@ -194,15 +194,29 @@ function verify_paystack(string $reference): array
         return ['ok' => false, 'message' => 'Paystack secret key is not configured on the server.'];
     }
 
-    $ch = curl_init('https://api.paystack.co/transaction/verify/' . rawurlencode($reference));
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . PAYSTACK_SECRET_KEY, 'Cache-Control: no-cache'],
-        CURLOPT_TIMEOUT        => 30,
-    ]);
-    $response = curl_exec($ch);
-    $error    = curl_error($ch);
-    curl_close($ch);
+    // A dropped connection — the customer's network, or a brief blip at Paystack — is
+    // transient, so retry a few times before reporting failure. Verifying is a read, so
+    // asking twice is safe.
+    $response = false;
+    $error    = '';
+    for ($attempt = 1; $attempt <= 3; $attempt++) {
+        $ch = curl_init('https://api.paystack.co/transaction/verify/' . rawurlencode($reference));
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . PAYSTACK_SECRET_KEY, 'Cache-Control: no-cache'],
+            CURLOPT_TIMEOUT        => 30,
+            CURLOPT_CONNECTTIMEOUT => 10,
+        ]);
+        $response = curl_exec($ch);
+        $error    = curl_error($ch);
+        curl_close($ch);
+        if ($response !== false) {
+            break;
+        }
+        if ($attempt < 3) {
+            usleep(600000 * $attempt); // 0.6s, then 1.2s
+        }
+    }
 
     if ($response === false) {
         return ['ok' => false, 'message' => 'Could not reach Paystack. ' . $error];
