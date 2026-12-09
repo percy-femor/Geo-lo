@@ -75,12 +75,11 @@
                 const msg=document.getElementById('msg');
                 if(msg){msg.textContent='Sign in with a worker account to open attendance.';msg.className='message error';}
             }
-            // Start loading the face models in the background while the worker types their
-            // credentials, so the camera step is instant. Failures are ignored here; the
-            // real load is awaited in startFaceStep where errors are shown to the user.
-            if(window.GeoFace&&typeof GeoFace.ready==='function'){
-                GeoFace.ready().catch(function(){});
-            }
+            // NOTE: we deliberately do NOT preload the face models here. Fetching and
+            // initialising the ~7 MB face-api engine on page load hogs the main thread
+            // exactly when the worker presses Login, which is what made the browser's
+            // camera permission prompt slow to appear. Models are warmed up on demand,
+            // only once the permission prompt has been dealt with (see login()).
         });
 
         function credMsg(text,type){
@@ -107,9 +106,14 @@
             const pin=document.getElementById('loginPin').value.trim();
             if(!organization||!email||!pin){credMsg('Enter organization, email and PIN');return}
             if(btn)GeoSession.setButtonLoading(btn,true);
-            // Ask for the camera immediately: we are still inside the button's user gesture and
-            // the prompt can show while the credential request runs, instead of only after it.
-            openCamera();
+            // Ask for the camera FIRST, while we are still inside the button's user gesture, so
+            // the browser's permission prompt appears immediately instead of only after the
+            // credential request returns. We don't await it: the request goes out right now.
+            openCamera().then(function(ok){
+                // Warm the face models up only once the permission dialog is out of the way, so
+                // the multi-megabyte download never competes with the prompt for the main thread.
+                if(ok&&window.GeoFace&&typeof GeoFace.ready==='function')GeoFace.ready().catch(function(){});
+            });
             try{
                 const fingerprint=await GeoSession.fingerprint();
                 const res=await fetch(GeoSession.apiUrl('auth.php'),{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({organization,email,pin,device_fingerprint:fingerprint})});
@@ -142,8 +146,8 @@
                 btn.textContent=FaceState.mode==='enroll'?'Set up my face':'Verify my face';
             };
             // Open the camera FIRST so the permission prompt appears immediately. The face
-            // models are then awaited while the camera feed is warming up (and were likely
-            // already preloaded in DOMContentLoaded), so the worker no longer waits on a
+            // models are then awaited while the camera feed is warming up (and were started
+            // as soon as the prompt was answered), so the worker never waits on a
             // multi-megabyte download before the browser asks for camera access.
             const cameraOk=await openCamera();
             if(!cameraOk){
@@ -151,6 +155,7 @@
                 btn.textContent='Retry camera';
                 return;
             }
+            setFaceButtonBusy(btn,'Preparing camera…');
             try{
                 await GeoFace.ready();
             }catch(e){

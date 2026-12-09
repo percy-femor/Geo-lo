@@ -308,8 +308,15 @@ try {
     }
 
     if ($reportType === 'audit') {
-        $stmt = $db->prepare("SELECT * FROM audit_log WHERE organization_id = ? ORDER BY created_at DESC LIMIT 200");
-        $stmt->execute([$oid]);
+        // Defaults to the current day; the console can widen this to a chosen period.
+        $today = date('Y-m-d');
+        $isDate = function ($d) { return is_string($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) === 1; };
+        $from = $_GET['from'] ?? $today;
+        $to = $_GET['to'] ?? $today;
+        if (!$isDate($from)) $from = $today;
+        if (!$isDate($to)) $to = $today;
+        $stmt = $db->prepare("SELECT * FROM audit_log WHERE organization_id = ? AND DATE(created_at) BETWEEN ? AND ? ORDER BY created_at DESC LIMIT 500");
+        $stmt->execute([$oid, $from, $to]);
         sendResponse(decorateAuditRows($db, $stmt->fetchAll(PDO::FETCH_ASSOC)));
     }
 

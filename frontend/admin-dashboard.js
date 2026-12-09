@@ -165,6 +165,10 @@ class AdminDashboard {
         document.getElementById('payrollCsvBtn')?.addEventListener('click', () => this.exportPayroll('csv'));
         document.getElementById('payrollXlsBtn')?.addEventListener('click', () => this.exportPayroll('xls'));
         document.getElementById('refreshAuditBtn')?.addEventListener('click', () => this.loadAudit());
+        document.getElementById('auditFrom')?.addEventListener('change', () => this.loadAudit());
+        document.getElementById('auditTo')?.addEventListener('change', () => this.loadAudit());
+        document.getElementById('auditSearch')?.addEventListener('input', () => this.renderAudit());
+        document.getElementById('auditTodayBtn')?.addEventListener('click', () => this.setAuditToday());
         document.getElementById('markAlertsReadBtn')?.addEventListener('click', () => this.markAlertsRead());
         document.getElementById('correctCancel')?.addEventListener('click', () => document.getElementById('correctModal')?.classList.remove('show'));
         document.getElementById('correctSave')?.addEventListener('click', () => this.saveCorrection());
@@ -187,6 +191,25 @@ class AdminDashboard {
         const to = document.getElementById('payrollTo');
         if (from) from.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
         if (to) to.value = iso;
+        // The audit log opens on the current day; a local (not UTC) date avoids an
+        // off-by-one for users east of UTC late in the evening.
+        const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const auditFrom = document.getElementById('auditFrom');
+        const auditTo = document.getElementById('auditTo');
+        if (auditFrom) auditFrom.value = localToday;
+        if (auditTo) auditTo.value = localToday;
+    }
+
+    setAuditToday() {
+        const now = new Date();
+        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const auditFrom = document.getElementById('auditFrom');
+        const auditTo = document.getElementById('auditTo');
+        if (auditFrom) auditFrom.value = today;
+        if (auditTo) auditTo.value = today;
+        const search = document.getElementById('auditSearch');
+        if (search) search.value = '';
+        this.loadAudit();
     }
 
     setupTabNavigation() {
@@ -2136,25 +2159,49 @@ class AdminDashboard {
 
     async loadAudit() {
         try {
-            const rows = await this.request('reports.php?type=audit');
-            const tbody = document.querySelector('#auditTable tbody');
-            if (!tbody) return;
-            if (!rows.length) {
-                tbody.innerHTML = `<tr><td colspan="5">${this.emptyState('No audit events', 'Activity in this organization will appear here.')}</td></tr>`;
-                return;
-            }
-            tbody.innerHTML = rows.map((r) => `
-                <tr>
-                    <td>${this.escapeHtml(r.created_at)}</td>
-                    <td>${this.escapeHtml(r.actor_label || `${r.actor_role} #${r.actor_id}`)}</td>
-                    <td>${this.escapeHtml(r.action)}</td>
-                    <td>${this.escapeHtml(r.entity)} ${r.entity_id || ''}</td>
-                    <td>${this.escapeHtml(String(r.details || '').slice(0, 120))}</td>
-                </tr>
-            `).join('');
+            const from = document.getElementById('auditFrom')?.value || '';
+            const to = document.getElementById('auditTo')?.value || '';
+            const params = new URLSearchParams({ type: 'audit' });
+            if (from) params.set('from', from);
+            if (to) params.set('to', to);
+            const rows = await this.request(`reports.php?${params.toString()}`);
+            this.auditRows = Array.isArray(rows) ? rows : [];
+            this.renderAudit();
         } catch (error) {
             this.toast(error.message, 'error', 'Audit');
         }
+    }
+
+    // The date range is applied server-side; the search box filters the loaded rows
+    // (when, actor, action, entity) instantly, without another round-trip.
+    renderAudit() {
+        const tbody = document.querySelector('#auditTable tbody');
+        if (!tbody) return;
+        const rows = this.auditRows || [];
+        const term = (document.getElementById('auditSearch')?.value || '').trim().toLowerCase();
+        const shown = term
+            ? rows.filter((r) => [r.created_at, r.actor_label || `${r.actor_role} #${r.actor_id}`, r.action, `${r.entity || ''} ${r.entity_id || ''}`]
+                .some((v) => String(v || '').toLowerCase().includes(term)))
+            : rows;
+        const status = document.getElementById('auditStatus');
+        if (status) {
+            status.textContent = rows.length ? `${shown.length} of ${rows.length} event${rows.length === 1 ? '' : 's'}` : '';
+        }
+        if (!shown.length) {
+            tbody.innerHTML = `<tr><td colspan="5">${term
+                ? this.emptyState('No matching events', 'Try a different search or date range.')
+                : this.emptyState('No audit events', 'Activity in this organization will appear here.')}</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = shown.map((r) => `
+            <tr>
+                <td>${this.escapeHtml(r.created_at)}</td>
+                <td>${this.escapeHtml(r.actor_label || `${r.actor_role} #${r.actor_id}`)}</td>
+                <td>${this.escapeHtml(r.action)}</td>
+                <td>${this.escapeHtml(r.entity)} ${r.entity_id || ''}</td>
+                <td>${this.escapeHtml(String(r.details || '').slice(0, 120))}</td>
+            </tr>
+        `).join('');
     }
 
     logout() {

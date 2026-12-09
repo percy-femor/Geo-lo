@@ -412,6 +412,15 @@
         .form-grid .form-group { margin-bottom: 0; }
         .form-group.full { grid-column: 1 / -1; }
 
+        .audit-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin: 4px 0 14px;
+        }
+        .audit-count { font-size: 0.82rem; color: var(--muted); }
+
         label {
             display: block;
             margin-bottom: 7px;
@@ -1472,6 +1481,24 @@
                         <button class="btn btn-ghost btn-sm" type="button" id="refreshAuditBtn">Refresh</button>
                     </div>
                     <div class="card-body">
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label for="auditFrom">From</label>
+                                <input type="date" id="auditFrom">
+                            </div>
+                            <div class="form-group">
+                                <label for="auditTo">To</label>
+                                <input type="date" id="auditTo">
+                            </div>
+                            <div class="form-group full">
+                                <label for="auditSearch">Search</label>
+                                <input type="search" id="auditSearch" placeholder="Filter by when, actor, action or entity…" autocomplete="off">
+                            </div>
+                        </div>
+                        <div class="audit-toolbar">
+                            <button class="btn btn-ghost btn-sm" type="button" id="auditTodayBtn">Today</button>
+                            <span class="audit-count" id="auditStatus"></span>
+                        </div>
                         <div class="table-wrap">
                             <table id="auditTable">
                                 <thead>
