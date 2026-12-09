@@ -107,16 +107,20 @@
             const pin=document.getElementById('loginPin').value.trim();
             if(!organization||!email||!pin){credMsg('Enter organization, email and PIN');return}
             if(btn)GeoSession.setButtonLoading(btn,true);
+            // Ask for the camera immediately: we are still inside the button's user gesture and
+            // the prompt can show while the credential request runs, instead of only after it.
+            openCamera();
             try{
                 const fingerprint=await GeoSession.fingerprint();
                 const res=await fetch(GeoSession.apiUrl('auth.php'),{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({organization,email,pin,device_fingerprint:fingerprint})});
                 const j=await res.json().catch(()=>({}));
-                if(!res.ok||j.error){credMsg(j.error||'Invalid credentials');if(btn)GeoSession.setButtonLoading(btn,false);return}
+                if(!res.ok||j.error){stopCamera();credMsg(j.error||'Invalid credentials');if(btn)GeoSession.setButtonLoading(btn,false);return}
                 if(j.face_required){await startFaceStep(j);return}
                 // No face step required (should not happen for workers): sign in as before.
+                stopCamera();
                 GeoSession.set(j.token,'worker',j.user||j);
                 window.location.href='worker.php';
-            }catch(e){credMsg('Network error');if(btn)GeoSession.setButtonLoading(btn,false)}
+            }catch(e){stopCamera();credMsg('Network error');if(btn)GeoSession.setButtonLoading(btn,false)}
         }
 
         async function startFaceStep(payload){
@@ -211,16 +215,24 @@
             btn.textContent=FaceState.mode==='enroll'?'Set up my face':'Verify my face';
         }
 
+        // The camera is requested as early as possible (the moment Sign in is pressed) so the
+        // browser's permission prompt appears immediately. The in-flight request is cached so
+        // the later face step reuses the same stream instead of asking the browser twice.
+        let cameraPromise=null;
         async function openCamera(){
             const video=document.getElementById('faceVideo');
             if(!navigator.mediaDevices?.getUserMedia){faceMsg('This browser cannot open the camera.','error');return false}
             try{
-                FaceState.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640}},audio:false});
+                if(!cameraPromise){
+                    cameraPromise=navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640}},audio:false});
+                }
+                FaceState.stream=await cameraPromise;
                 video.srcObject=FaceState.stream;
                 await video.play().catch(()=>{});
                 showLiveStage();
                 return true;
             }catch(e){
+                cameraPromise=null;
                 faceMsg('Camera is blocked or unavailable. Allow camera access for this site, then try again.','error');
                 return false;
             }
@@ -231,6 +243,7 @@
                 FaceState.stream.getTracks().forEach((t)=>t.stop());
                 FaceState.stream=null;
             }
+            cameraPromise=null;
             const video=document.getElementById('faceVideo');
             if(video)video.srcObject=null;
         }

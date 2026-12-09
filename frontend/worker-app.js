@@ -21,6 +21,8 @@ class WorkerApp {
         this.faceBusy = false;
         this.pendingAction = null;
         this.summaryChart = null;
+        this.idleTimer = null;
+        this.lastActivity = Date.now();
         this.init();
     }
 
@@ -31,6 +33,9 @@ class WorkerApp {
     }
 
     async init() {
+        // A phone left unattended past the idle window must sign in again, even if its
+        // stored token is still valid server-side.
+        if (this.idleExpired()) { this.logout(); return; }
         const allowed = await GeoSession.assertWorker();
         if (!allowed) {
             window.location.replace('login.html');
@@ -44,6 +49,7 @@ class WorkerApp {
         document.getElementById('refreshLocationBtn')?.addEventListener('click', () => this.refreshLocation());
         document.getElementById('captureFaceBtn')?.addEventListener('click', () => this.startFaceCheck());
         document.getElementById('cancelFaceBtn')?.addEventListener('click', () => this.closeFaceModal(true));
+        this.startIdleTimer();
         await this.loadLocations();
         this.startLocationTracking();
         this.loadTodayAttendance();
@@ -145,7 +151,37 @@ class WorkerApp {
         }
     }
 
+    // ---- Idle auto-logout -------------------------------------------------
+    // The worker app signs out after 30 minutes with no activity so a phone that is put
+    // down can no longer check in or out. The timestamp is also kept in localStorage so a
+    // tab reopened after the window has passed is signed out as soon as it loads.
+    idleExpired() {
+        try {
+            const last = Number(localStorage.getItem('geo_worker_last_active') || 0);
+            return last > 0 && (Date.now() - last) >= 30 * 60 * 1000;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    startIdleTimer() {
+        const touch = () => {
+            this.lastActivity = Date.now();
+            try { localStorage.setItem('geo_worker_last_active', String(this.lastActivity)); } catch (e) {}
+        };
+        touch();
+        ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click'].forEach((evt) => {
+            window.addEventListener(evt, touch, { passive: true });
+        });
+        const checkIdle = () => {
+            if (Date.now() - this.lastActivity >= 30 * 60 * 1000) this.logout();
+        };
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) checkIdle(); });
+        this.idleTimer = setInterval(checkIdle, 30000);
+    }
+
     logout() {
+        if (this.idleTimer) { clearInterval(this.idleTimer); this.idleTimer = null; }
         // Clear local state and leave immediately; the server session is revoked in the background.
         const options = {
             method: 'POST',

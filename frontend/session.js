@@ -19,6 +19,7 @@ const GeoSession = {
         localStorage.removeItem(this.roleKey);
         localStorage.removeItem(this.userKey);
         localStorage.removeItem('authWorker');
+        localStorage.removeItem('geo_worker_last_active');
     },
     loadingCssReady: false,
     injectLoadingCss() {
