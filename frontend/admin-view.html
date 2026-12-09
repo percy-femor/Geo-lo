@@ -1059,6 +1059,38 @@
                 <div class="card">
                     <div class="card-header">
                         <div>
+                            <h3>Workers</h3>
+                            <p>Active employees in the system</p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="banner-error" id="workersError">
+                            <span id="workersErrorText">Could not load workers.</span>
+                            <button class="btn btn-ghost btn-sm" type="button" id="retryWorkersBtn">Retry</button>
+                        </div>
+                        <div class="table-wrap">
+                            <table id="workersTable">
+                                <thead>
+                                    <tr>
+                                        <th>Employee ID</th>
+                                        <th>Name</th>
+                                        <th>Email</th>
+                                        <th>Phone</th>
+                                        <th>Shift</th>
+                                        <th>Work location</th>
+                                        <th>Face</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <div>
                             <h3>Register worker</h3>
                             <p>Create a new employee account with PIN and password</p>
                         </div>
@@ -1118,30 +1150,29 @@
                         </form>
                     </div>
                 </div>
+            </div>
 
+            <div id="locations" class="tab-content">
                 <div class="card">
                     <div class="card-header">
                         <div>
-                            <h3>Workers</h3>
-                            <p>Active employees in the system</p>
+                            <h3>Current locations</h3>
+                            <p>Geofenced workplaces used for check-in</p>
                         </div>
                     </div>
                     <div class="card-body">
-                        <div class="banner-error" id="workersError">
-                            <span id="workersErrorText">Could not load workers.</span>
-                            <button class="btn btn-ghost btn-sm" type="button" id="retryWorkersBtn">Retry</button>
+                        <div class="banner-error" id="locationsError">
+                            <span id="locationsErrorText">Could not load locations.</span>
+                            <button class="btn btn-ghost btn-sm" type="button" id="retryLocationsBtn">Retry</button>
                         </div>
                         <div class="table-wrap">
-                            <table id="workersTable">
+                            <table id="locationsTable">
                                 <thead>
                                     <tr>
-                                        <th>Employee ID</th>
                                         <th>Name</th>
-                                        <th>Email</th>
-                                        <th>Phone</th>
-                                        <th>Shift</th>
-                                        <th>Work location</th>
-                                        <th>Face</th>
+                                        <th>Center</th>
+                                        <th>Geofence</th>
+                                        <th>Status</th>
                                         <th>Actions</th>
                                     </tr>
                                 </thead>
@@ -1150,9 +1181,7 @@
                         </div>
                     </div>
                 </div>
-            </div>
 
-            <div id="locations" class="tab-content">
                 <div class="card">
                     <div class="card-header">
                         <div>
@@ -1232,38 +1261,27 @@
                         </form>
                     </div>
                 </div>
+            </div>
 
+            <div id="shifts" class="tab-content">
                 <div class="card">
                     <div class="card-header">
                         <div>
-                            <h3>Current locations</h3>
-                            <p>Geofenced workplaces used for check-in</p>
+                            <h3>Shifts</h3>
+                            <p>Assign these to workers from the Workers tab</p>
                         </div>
                     </div>
                     <div class="card-body">
-                        <div class="banner-error" id="locationsError">
-                            <span id="locationsErrorText">Could not load locations.</span>
-                            <button class="btn btn-ghost btn-sm" type="button" id="retryLocationsBtn">Retry</button>
-                        </div>
                         <div class="table-wrap">
-                            <table id="locationsTable">
+                            <table id="shiftsTable">
                                 <thead>
-                                    <tr>
-                                        <th>Name</th>
-                                        <th>Center</th>
-                                        <th>Geofence</th>
-                                        <th>Status</th>
-                                        <th>Actions</th>
-                                    </tr>
+                                    <tr><th>Name</th><th>Hours</th><th>Grace</th><th>Break</th><th>Days</th><th>Actions</th></tr>
                                 </thead>
                                 <tbody></tbody>
                             </table>
                         </div>
                     </div>
                 </div>
-            </div>
-
-            <div id="shifts" class="tab-content">
                 <div class="card">
                     <div class="card-header">
                         <div>
@@ -1309,57 +1327,9 @@
                         </form>
                     </div>
                 </div>
-                <div class="card">
-                    <div class="card-header">
-                        <div>
-                            <h3>Shifts</h3>
-                            <p>Assign these to workers from the Workers tab</p>
-                        </div>
-                    </div>
-                    <div class="card-body">
-                        <div class="table-wrap">
-                            <table id="shiftsTable">
-                                <thead>
-                                    <tr><th>Name</th><th>Hours</th><th>Grace</th><th>Break</th><th>Days</th><th>Actions</th></tr>
-                                </thead>
-                                <tbody></tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
             </div>
 
             <div id="calendar" class="tab-content">
-                <div class="card">
-                    <div class="card-header">
-                        <div>
-                            <h3>Add a closure</h3>
-                            <p>Semester breaks, holidays, or any period the organization is closed</p>
-                        </div>
-                    </div>
-                    <div class="card-body">
-                        <form id="closureForm">
-                            <div class="form-grid">
-                                <div class="form-group full">
-                                    <label for="closureName">Name *</label>
-                                    <input type="text" id="closureName" required placeholder="Christmas break">
-                                </div>
-                                <div class="form-group">
-                                    <label for="closureStart">Start date *</label>
-                                    <input type="date" id="closureStart" required>
-                                </div>
-                                <div class="form-group">
-                                    <label for="closureEnd">End date (leave blank for a single day)</label>
-                                    <input type="date" id="closureEnd">
-                                </div>
-                            </div>
-                            <div style="margin-top:16px">
-                                <button type="submit" class="btn btn-primary">Add closure</button>
-                            </div>
-                        </form>
-                        <p style="margin-top:12px;font-size:13px;opacity:.75">No attendance is expected on these days, so nobody is marked absent. Anyone who still clocks in has their hours counted as overtime.</p>
-                    </div>
-                </div>
                 <div class="card">
                     <div class="card-header">
                         <div>
@@ -1394,6 +1364,36 @@
                                 <tbody></tbody>
                             </table>
                         </div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3>Add a closure</h3>
+                            <p>Semester breaks, holidays, or any period the organization is closed</p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <form id="closureForm">
+                            <div class="form-grid">
+                                <div class="form-group full">
+                                    <label for="closureName">Name *</label>
+                                    <input type="text" id="closureName" required placeholder="Christmas break">
+                                </div>
+                                <div class="form-group">
+                                    <label for="closureStart">Start date *</label>
+                                    <input type="date" id="closureStart" required>
+                                </div>
+                                <div class="form-group">
+                                    <label for="closureEnd">End date (leave blank for a single day)</label>
+                                    <input type="date" id="closureEnd">
+                                </div>
+                            </div>
+                            <div style="margin-top:16px">
+                                <button type="submit" class="btn btn-primary">Add closure</button>
+                            </div>
+                        </form>
+                        <p style="margin-top:12px;font-size:13px;opacity:.75">No attendance is expected on these days, so nobody is marked absent. Anyone who still clocks in has their hours counted as overtime.</p>
                     </div>
                 </div>
             </div>
@@ -1487,6 +1487,30 @@
                 <div class="card">
                     <div class="card-header">
                         <div>
+                            <h3>Portal users</h3>
+                            <p>Everyone who can sign in to this console</p>
+                        </div>
+                        <button class="btn btn-ghost btn-sm" type="button" id="refreshTeamBtn">Refresh</button>
+                    </div>
+                    <div class="card-body">
+                        <div class="banner-error" id="teamError">
+                            <span id="teamErrorText">Could not load users.</span>
+                            <button class="btn btn-ghost btn-sm" type="button" id="retryTeamBtn">Retry</button>
+                        </div>
+                        <div class="table-wrap">
+                            <table id="teamTable">
+                                <thead>
+                                    <tr><th>Name</th><th>Email</th><th>Status</th><th>Added</th><th>Actions</th></tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <div>
                             <h3>Add a user</h3>
                             <p>Give a teammate their own login for this console</p>
                         </div>
@@ -1516,30 +1540,6 @@
                             <p class="field-hint">They will set their own password the first time they sign in.</p>
                             <button class="btn btn-primary" type="submit" id="addUserBtn">Add user</button>
                         </form>
-                    </div>
-                </div>
-
-                <div class="card">
-                    <div class="card-header">
-                        <div>
-                            <h3>Portal users</h3>
-                            <p>Everyone who can sign in to this console</p>
-                        </div>
-                        <button class="btn btn-ghost btn-sm" type="button" id="refreshTeamBtn">Refresh</button>
-                    </div>
-                    <div class="card-body">
-                        <div class="banner-error" id="teamError">
-                            <span id="teamErrorText">Could not load users.</span>
-                            <button class="btn btn-ghost btn-sm" type="button" id="retryTeamBtn">Retry</button>
-                        </div>
-                        <div class="table-wrap">
-                            <table id="teamTable">
-                                <thead>
-                                    <tr><th>Name</th><th>Email</th><th>Status</th><th>Added</th><th>Actions</th></tr>
-                                </thead>
-                                <tbody></tbody>
-                            </table>
-                        </div>
                     </div>
                 </div>
             </div>
