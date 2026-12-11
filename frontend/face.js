@@ -175,13 +175,29 @@
                             : 'Slowly turn your head to one side, then the other.';
                 }
                 onProgress(state);
-                if (passed) return { ok: true, samples: samples };
+                if (passed) return { ok: true, samples: samples, detection: result.detection };
             } else {
                 onProgress(state);
             }
             await sleep(LIVENESS.sampleMs);
         }
         return { ok: false, reason: samples > 0 ? 'liveness_failed' : 'no_face' };
+    }
+
+    // Turns an already-detected face into a 128-value embedding WITHOUT running the
+    // detector again. verifyLiveness has just located the face, so re-detecting it with
+    // describe() would waste a full detection + landmark pass on the frame the worker is
+    // waiting on. This reuses that work and only runs the recognition step.
+    async function descriptorFromDetection(input, detection) {
+        var api = window.faceapi;
+        if (!api || !api.extractFaceTensors || !detection) throw new Error('descriptor reuse unavailable');
+        var tensors = await api.extractFaceTensors(input, [detection]);
+        try {
+            var descriptor = await api.nets.faceRecognitionNet.computeFaceDescriptor(tensors[0]);
+            return Array.prototype.slice.call(descriptor);
+        } finally {
+            tensors.forEach(function (t) { try { t.dispose(); } catch (e) {} });
+        }
     }
 
     window.GeoFace = {
@@ -193,6 +209,16 @@
             try {
                 await loadModels();
                 return await describe(input);
+            } catch (error) {
+                return { ok: false, reason: 'model_error', detail: String((error && error.message) || error) };
+            }
+        },
+        // Builds the embedding from a face liveness already found, skipping the second
+        // detection pass. Callers fall back to describe() when this is unavailable.
+        describeDetection: async function (input, detection) {
+            try {
+                await loadModels();
+                return { ok: true, descriptor: await descriptorFromDetection(input, detection) };
             } catch (error) {
                 return { ok: false, reason: 'model_error', detail: String((error && error.message) || error) };
             }

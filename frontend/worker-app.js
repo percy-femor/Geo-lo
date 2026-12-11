@@ -690,7 +690,14 @@ class WorkerApp {
         this.showFaceOverlay(true, 'Verifying your identity…');
         this.showMessage('Liveness confirmed. Verifying your identity…', 'success');
 
-        const read = await GeoFace.describe(e.canvas);
+        // Reuse the face liveness already found instead of detecting it all over again.
+        let read = { ok: false };
+        if (live.detection && typeof GeoFace.describeDetection === 'function') {
+            read = await GeoFace.describeDetection(e.canvas, live.detection);
+        }
+        if (!read.ok) {
+            read = await GeoFace.describe(e.canvas);
+        }
         if (!read.ok) {
             this.showFaceOverlay(false);
             this.resetFaceStage();

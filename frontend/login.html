@@ -75,11 +75,22 @@
                 const msg=document.getElementById('msg');
                 if(msg){msg.textContent='Sign in with a worker account to open attendance.';msg.className='message error';}
             }
-            // NOTE: we deliberately do NOT preload the face models here. Fetching and
-            // initialising the ~7 MB face-api engine on page load hogs the main thread
-            // exactly when the worker presses Login, which is what made the browser's
-            // camera permission prompt slow to appear. Models are warmed up on demand,
-            // only once the permission prompt has been dealt with (see login()).
+            // Ask for the camera the moment the worker starts using the form — not only when
+            // they press Login — so the browser's permission prompt is already answered before
+            // the credential check even begins. The first tap or focus is a user gesture, so
+            // the prompt is allowed to appear.
+            const creds=document.getElementById('credsStep');
+            if(creds){
+                let asked=false;
+                const askCamera=function(){if(asked)return;asked=true;openCamera();};
+                creds.addEventListener('pointerdown',askCamera);
+                creds.addEventListener('focusin',askCamera);
+            }
+            // Warm the face engine and models up in the background so the verify button is
+            // ready by the time the worker reaches the face step. This runs after first paint
+            // (on idle) so the download never competes with the entry screen for the main thread.
+            const warm=function(){if(window.GeoFace&&typeof GeoFace.ready==='function')GeoFace.ready().catch(function(){});};
+            if('requestIdleCallback' in window){requestIdleCallback(warm,{timeout:1500});}else{setTimeout(warm,400);}
         });
 
         function credMsg(text,type){
@@ -106,25 +117,40 @@
             const pin=document.getElementById('loginPin').value.trim();
             if(!organization||!email||!pin){credMsg('Enter organization, email and PIN');return}
             if(btn)GeoSession.setButtonLoading(btn,true);
-            // Ask for the camera FIRST, while we are still inside the button's user gesture, so
+            // Ask for the camera first, while we are still inside the button's user gesture, so
             // the browser's permission prompt appears immediately instead of only after the
-            // credential request returns. We don't await it: the request goes out right now.
-            openCamera().then(function(ok){
-                // Warm the face models up only once the permission dialog is out of the way, so
-                // the multi-megabyte download never competes with the prompt for the main thread.
-                if(ok&&window.GeoFace&&typeof GeoFace.ready==='function')GeoFace.ready().catch(function(){});
-            });
+            // credential request returns.
+            openCamera();
+            // Respond instantly: move to the verification stage now and fill it in as soon as
+            // the credential check returns. A wrong PIN simply rolls the screen back with the
+            // error, instead of leaving the worker staring at a frozen login form.
+            document.getElementById('credsStep').style.display='none';
+            document.getElementById('faceStep').style.display='block';
+            document.getElementById('headerSub').textContent='Checking your details…';
+            faceMsg('Checking your login details…','info');
+            const stageBtn=document.getElementById('faceBtn');
+            stageBtn.disabled=true;
+            stageBtn.textContent='Checking…';
+            const rollback=function(text){
+                stopCamera();
+                document.getElementById('credsStep').style.display='block';
+                document.getElementById('faceStep').style.display='none';
+                document.getElementById('headerSub').textContent='Access your attendance';
+                faceMsg('');
+                credMsg(text);
+                if(btn)GeoSession.setButtonLoading(btn,false);
+            };
             try{
                 const fingerprint=await GeoSession.fingerprint();
                 const res=await fetch(GeoSession.apiUrl('auth.php'),{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({organization,email,pin,device_fingerprint:fingerprint})});
                 const j=await res.json().catch(()=>({}));
-                if(!res.ok||j.error){stopCamera();credMsg(j.error||'Invalid credentials');if(btn)GeoSession.setButtonLoading(btn,false);return}
+                if(!res.ok||j.error){rollback(j.error||'Invalid credentials');return}
                 if(j.face_required){await startFaceStep(j);return}
                 // No face step required (should not happen for workers): sign in as before.
                 stopCamera();
                 GeoSession.set(j.token,'worker',j.user||j);
                 window.location.href='worker.php';
-            }catch(e){stopCamera();credMsg('Network error');if(btn)GeoSession.setButtonLoading(btn,false)}
+            }catch(e){rollback('Network error');}
         }
 
         async function startFaceStep(payload){
@@ -145,10 +171,9 @@
                 btn.disabled=false;
                 btn.textContent=FaceState.mode==='enroll'?'Set up my face':'Verify my face';
             };
-            // Open the camera FIRST so the permission prompt appears immediately. The face
-            // models are then awaited while the camera feed is warming up (and were started
-            // as soon as the prompt was answered), so the worker never waits on a
-            // multi-megabyte download before the browser asks for camera access.
+            // The camera was already requested (on first form interaction and again on Login),
+            // so the stream is normally ready here. The face models were warmed up in the
+            // background on page load, so this await usually resolves at once.
             const cameraOk=await openCamera();
             if(!cameraOk){
                 setFaceButton();
@@ -295,7 +320,15 @@
                 showVerifying(true,'Verifying your identity...');
                 setFaceButtonBusy(btn,'Verifying...');
                 faceMsg('Liveness confirmed. Verifying your identity…','info');
-                const read=await GeoFace.describe(e.canvas);
+                // Reuse the face liveness already found instead of detecting it all over
+                // again: this removes a whole detection pass from the wait after liveness.
+                let read={ok:false};
+                if(live.detection&&typeof GeoFace.describeDetection==='function'){
+                    read=await GeoFace.describeDetection(e.canvas,live.detection);
+                }
+                if(!read.ok){
+                    read=await GeoFace.describe(e.canvas);
+                }
                 if(!read.ok){
                     showVerifying(false);
                     showLiveStage();
