@@ -50,6 +50,11 @@ class WorkerApp {
         document.getElementById('captureFaceBtn')?.addEventListener('click', () => this.startFaceCheck());
         document.getElementById('cancelFaceBtn')?.addEventListener('click', () => this.closeFaceModal(true));
         this.startIdleTimer();
+        // The worker is now signed in, so ask for the camera straight away rather than
+        // leaving it until the first Check In/Out. The permission prompt appears up front
+        // and the stream is released in the same breath, so a punch later opens the camera
+        // at once instead of stalling on a prompt.
+        this.warmUpCamera();
         await this.loadLocations();
         this.startLocationTracking();
         this.loadTodayAttendance();
@@ -572,13 +577,29 @@ class WorkerApp {
             this.showMessage('You already have an open check-in. Check out first.', 'error');
             return;
         }
-        if (action === 'checkin') {
-            this.pendingAction = 'checkin';
-            const opened = await this.openFaceModal();
-            if (!opened) this.submitPunch('checkin', null);
-            return;
+        // The face is captured on both check-in and check-out. Now that it is the only
+        // place a worker's face is confirmed, the punch carries the descriptor for the
+        // server to enrol (first time a face is seen) or match against the one on file.
+        this.pendingAction = action;
+        const opened = await this.openFaceModal();
+        if (!opened) this.submitPunch(action, null);
+    }
+
+    // Requests the camera the moment the worker is signed in, then releases the stream
+    // straight away. Nothing is captured here — this only surfaces the browser's
+    // permission prompt now and starts loading the face engine, so the real face check at
+    // punch time begins instantly. Permission is remembered per origin, so later punches
+    // do not prompt again; a refusal simply means the prompt appears at capture time.
+    async warmUpCamera() {
+        if (!navigator.mediaDevices?.getUserMedia) return;
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 } }, audio: false });
+            stream.getTracks().forEach((t) => t.stop());
+        } catch (e) {
+            // Denied or no camera: leave it to the face modal, which explains the problem.
         }
-        this.submitPunch('checkout', null);
+        // Load the recognition models in the background so the punch never waits on them.
+        if (window.GeoFace) GeoFace.ready().catch(() => {});
     }
 
     async openFaceModal() {
@@ -586,9 +607,9 @@ class WorkerApp {
         const video = document.getElementById('faceVideo');
         if (!modal || !video || !navigator.mediaDevices?.getUserMedia) return false;
         try {
-            // Match the login capture: ask for a sharper stream so a weak front camera still
-            // gives the detector enough detail. Same fixed detector input size, so no extra work.
-            this.faceStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 } }, audio: false });
+            // Keep the stream light (640): a higher-resolution stream makes every detection
+            // frame heavier on a weak phone and slows the liveness loop down.
+            this.faceStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 } }, audio: false });
             video.srcObject = this.faceStream;
             this.resetFaceStage();
             modal.classList.add('show');
@@ -738,10 +759,8 @@ class WorkerApp {
             let result = {};
             try { result = raw ? JSON.parse(raw) : {}; } catch (e) {
                 this.showMessage('The server could not process the face data. Try again.', 'error');
-                if (action === 'checkin') {
-                    this.pendingAction = 'checkin';
-                    await this.openFaceModal();
-                }
+                this.pendingAction = action;
+                await this.openFaceModal();
                 return;
             }
             if (response.status === 401 && !(result.error && /face|photo/i.test(String(result.error)))) {
@@ -755,8 +774,8 @@ class WorkerApp {
             } else {
                 const msg = result.error || result.message || 'Request failed';
                 this.showMessage(msg, 'error');
-                if (action === 'checkin' && /face|photo|camera|light|clear/i.test(msg)) {
-                    this.pendingAction = 'checkin';
+                if (/face|photo|camera|light|clear/i.test(msg)) {
+                    this.pendingAction = action;
                     await this.openFaceModal();
                 }
             }

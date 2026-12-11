@@ -112,6 +112,40 @@ try {
         // open on those days: the punch is never "late" and the hours count as optional.
         $orgClosedToday = isOrgClosedOn($db, (int)($worker['organization_id'] ?? 0), date('Y-m-d'));
 
+        // Face check on every punch — check-in and check-out alike — because that is now
+        // the only place a worker's face is confirmed. A face is no longer captured at
+        // login, so the first punch records the reference and every punch after is matched
+        // against it. When the admin marks the worker "require face", a punch without a
+        // usable face is refused instead of silently recorded.
+        $descriptor = $data['descriptor'] ?? null;
+        $hasFace = workerHasFace($db, $workerId);
+        if ($hasFace) {
+            if (!$descriptor) {
+                logPunchAttempt($db, $workerId, $data['action'], $data, false, 'face required');
+                sendResponse(["error" => "Face verification required"], 400);
+            }
+            $face = verifyFaceDescriptor($db, $workerId, $descriptor);
+            if (!$face['ok']) {
+                logPunchAttempt($db, $workerId, $data['action'], $data, false, 'face ' . $face['reason']);
+                createAlert($db, 'face_fail', $worker['name'] . ' failed face verification', $workerId, null);
+                sendResponse(["error" => faceFailureMessage($face['reason'] ?? '')], 400);
+            }
+        } elseif ((int)$worker['require_face'] === 1) {
+            if (!$descriptor) {
+                logPunchAttempt($db, $workerId, $data['action'], $data, false, 'face required');
+                sendResponse(["error" => "Face verification required"], 400);
+            }
+            $enrolledOk = enrollFaceDescriptor($db, $workerId, $descriptor);
+            if ($enrolledOk !== true) {
+                sendResponse(["error" => faceFailureMessage(is_string($enrolledOk) ? $enrolledOk : 'invalid_face')], 400);
+            }
+        } elseif ($descriptor) {
+            // Face is not enforced for this worker, but the app captured one anyway: keep
+            // it as the reference so their later punches can be verified. A poor capture is
+            // not fatal here — nothing is being checked against it yet.
+            enrollFaceDescriptor($db, $workerId, $descriptor);
+        }
+
         if ($data['action'] === 'checkin') {
             $periodEnd = shiftPeriodEnd($shift);
             if (!$orgClosedToday && $periodEnd !== null && time() > $periodEnd) {
@@ -120,31 +154,6 @@ try {
                     "success" => false,
                     "message" => "Your working period for today has ended (" . substr($shift['start_time'], 0, 5) . "–" . substr($shift['end_time'], 0, 5) . "). Check-in is closed."
                 ], 400);
-            }
-
-            $hasFace = workerHasFace($db, $workerId);
-            $mustFace = $hasFace || (int)$worker['require_face'] === 1;
-            if ($mustFace) {
-                $descriptor = $data['descriptor'] ?? null;
-                if (!$descriptor) {
-                    logPunchAttempt($db, $workerId, 'checkin', $data, false, 'face required');
-                    sendResponse(["error" => "Face verification required"], 400);
-                }
-                if ($hasFace) {
-                    $face = verifyFaceDescriptor($db, $workerId, $descriptor);
-                    if (!$face['ok']) {
-                        logPunchAttempt($db, $workerId, 'checkin', $data, false, 'face ' . $face['reason']);
-                        createAlert($db, 'face_fail', $worker['name'] . ' failed face verification', $workerId, null);
-                        sendResponse(["error" => faceFailureMessage($face['reason'] ?? '')], 400);
-                    }
-                } else {
-                    // Safety net: a face is normally set at login, but an admin may have
-                    // reset it mid-session, so the first punch re-enrols it.
-                    $enrolledOk = enrollFaceDescriptor($db, $workerId, $descriptor);
-                    if ($enrolledOk !== true) {
-                        sendResponse(["error" => faceFailureMessage(is_string($enrolledOk) ? $enrolledOk : 'invalid_face')], 400);
-                    }
-                }
             }
 
             if (!$withinGeofence || !$validLocation) {

@@ -32,7 +32,6 @@
         .btn{width:100%;padding:16px;border:none;border-radius:14px;font-size:16px;font-weight:700;cursor:pointer;transition:.2s;letter-spacing:.4px;background:var(--primary);color:#fff}
         .btn:active{transform:scale(.98)}
         .btn:disabled{opacity:.55;cursor:not-allowed}
-        .btn.ghost{background:transparent;color:var(--muted);border:2px solid rgba(147,179,165,.25);margin-top:10px}
         .link{margin-top:12px;text-align:center}
         .link a{color:var(--primary);text-decoration:none;font-weight:600}
         .message{padding:14px;border-radius:14px;margin-bottom:18px;text-align:center;display:none;font-weight:600}
@@ -41,33 +40,15 @@
         .input-with-icon{position:relative}
         .input-with-icon input{padding-right:44px}
         .toggle-btn{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:transparent;border:none;cursor:pointer;font-size:1rem;color:var(--muted);padding:6px}
-        .face-stage{position:relative;background:#000;border-radius:14px;overflow:hidden;margin-bottom:14px}
-        #faceVideo,#faceShot{width:100%;aspect-ratio:4/3;object-fit:cover;transform:scaleX(-1);display:none}
-        #faceVideo.show,#faceShot.show{display:block}
-        .face-prompt{position:absolute;left:0;right:0;bottom:0;padding:12px;background:linear-gradient(transparent,rgba(2,6,23,.8));color:#fff;font-size:13px;font-weight:600;text-align:center;display:none}
-        .face-prompt.show{display:block}
-        .face-progress{display:block;height:5px;margin-top:8px;border-radius:99px;background:rgba(255,255,255,.25);overflow:hidden}
-        .face-progress i{display:block;height:100%;width:0;background:var(--primary);transition:width .18s ease}
-        .face-overlay{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(2,6,23,.66);color:#fff;font-size:14px;font-weight:600;text-align:center;padding:18px}
-        .face-overlay.show{display:flex}
-        .spinner{width:46px;height:46px;border-radius:50%;border:4px solid rgba(255,255,255,.25);border-top-color:var(--primary);animation:spin .8s linear infinite}
-        @keyframes spin{to{transform:rotate(360deg)}}
-        .face-note{color:var(--muted);font-size:13px;margin-bottom:14px;text-align:center}
     </style>
     <script src="session.js?v=20261107a"></script>
     <script src="pwa.js?v=20261202c"></script>
-    <script src="face.js?v=20261211a"></script>
     <script>
         (function(){
             const d=localStorage.getItem('geo_theme')||'light';
             document.body?.classList?.toggle('light', d==='light');
             localStorage.removeItem('authWorker');
         })();
-        // Login is two steps. Credentials first; then the worker must set up their face
-        // (the very first sign-in after an admin adds them) or have it verified before the
-        // session is granted. FaceState holds the in-progress step.
-        const FaceState = { challenge: null, mode: 'verify', stream: null, busy: false };
-
         window.addEventListener('DOMContentLoaded',function(){
             const forgot=document.getElementById('forgotLink');
             if(forgot)forgot.setAttribute('href',GeoSession.siteUrl('reset.html'));
@@ -75,22 +56,6 @@
                 const msg=document.getElementById('msg');
                 if(msg){msg.textContent='Sign in with a worker account to open attendance.';msg.className='message error';}
             }
-            // Ask for the camera the moment the worker starts using the form — not only when
-            // they press Login — so the browser's permission prompt is already answered before
-            // the credential check even begins. The first tap or focus is a user gesture, so
-            // the prompt is allowed to appear.
-            const creds=document.getElementById('credsStep');
-            if(creds){
-                let asked=false;
-                const askCamera=function(){if(asked)return;asked=true;openCamera();};
-                creds.addEventListener('pointerdown',askCamera);
-                creds.addEventListener('focusin',askCamera);
-            }
-            // Warm the face engine and models up in the background so the verify button is
-            // ready by the time the worker reaches the face step. This runs after first paint
-            // (on idle) so the download never competes with the entry screen for the main thread.
-            const warm=function(){if(window.GeoFace&&typeof GeoFace.ready==='function')GeoFace.ready().catch(function(){});};
-            if('requestIdleCallback' in window){requestIdleCallback(warm,{timeout:1500});}else{setTimeout(warm,400);}
         });
 
         function credMsg(text,type){
@@ -99,307 +64,25 @@
             msg.textContent=text||'';
             msg.className='message '+(type||'error');
         }
-        function faceMsg(text,type){
-            const msg=document.getElementById('faceMsg');
-            if(!msg)return;
-            msg.textContent=text||'';
-            msg.className='message '+(type||'error');
-        }
-        function faceFailureText(result){
-            const message=GeoFace.failureMessage(result&&result.reason);
-            const detail=result&&result.detail?String(result.detail).slice(0,220):'';
-            return detail?message+' Diagnostic: '+detail:message;
-        }
 
+        // The face is no longer part of signing in — it is confirmed when the worker
+        // checks in or out. So this is just the credential check: no camera, no model
+        // download, no second step. The worker lands straight on their attendance page.
         async function login(btn){
             const organization=document.getElementById('loginOrg').value.trim();
             const email=document.getElementById('loginEmail').value.trim();
             const pin=document.getElementById('loginPin').value.trim();
             if(!organization||!email||!pin){credMsg('Enter organization, email and PIN');return}
             if(btn)GeoSession.setButtonLoading(btn,true);
-            // Ask for the camera first, while we are still inside the button's user gesture, so
-            // the browser's permission prompt appears immediately instead of only after the
-            // credential request returns.
-            openCamera();
-            // Respond instantly: move to the verification stage now and fill it in as soon as
-            // the credential check returns. A wrong PIN simply rolls the screen back with the
-            // error, instead of leaving the worker staring at a frozen login form.
-            document.getElementById('credsStep').style.display='none';
-            document.getElementById('faceStep').style.display='block';
-            document.getElementById('headerSub').textContent='Checking your details…';
-            faceMsg('Checking your login details…','info');
-            const stageBtn=document.getElementById('faceBtn');
-            stageBtn.disabled=true;
-            stageBtn.textContent='Checking…';
-            const rollback=function(text){
-                stopCamera();
-                document.getElementById('credsStep').style.display='block';
-                document.getElementById('faceStep').style.display='none';
-                document.getElementById('headerSub').textContent='Access your attendance';
-                faceMsg('');
-                credMsg(text);
-                if(btn)GeoSession.setButtonLoading(btn,false);
-            };
+            const reset=function(){if(btn)GeoSession.setButtonLoading(btn,false);};
             try{
                 const fingerprint=await GeoSession.fingerprint();
                 const res=await fetch(GeoSession.apiUrl('auth.php'),{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({organization,email,pin,device_fingerprint:fingerprint})});
                 const j=await res.json().catch(()=>({}));
-                if(!res.ok||j.error){rollback(j.error||'Invalid credentials');return}
-                if(j.face_required){await startFaceStep(j);return}
-                // No face step required (should not happen for workers): sign in as before.
-                stopCamera();
+                if(!res.ok||j.error){credMsg(j.error||'Invalid credentials');reset();return}
                 GeoSession.set(j.token,'worker',j.user||j);
                 window.location.href='worker.php';
-            }catch(e){rollback('Network error');}
-        }
-
-        async function startFaceStep(payload){
-            FaceState.challenge=payload.challenge;
-            FaceState.mode=payload.mode==='enroll'?'enroll':'verify';
-            const first=!!payload.name?payload.name.split(' ')[0]:'';
-            document.getElementById('credsStep').style.display='none';
-            document.getElementById('faceStep').style.display='block';
-            document.getElementById('headerSub').textContent=FaceState.mode==='enroll'
-                ? 'Set up your face to finish signing in'
-                : 'Verify your face to finish signing in';
-            faceMsg(FaceState.mode==='enroll'
-                ? (first?('Hi '+first+' — this is your first sign-in. ') : 'This is your first sign-in. ')+'We check that you are a live person first, then capture the photo that will be used for every future sign-in.'
-                : 'We check that you are a live person first, then capture the photo used to verify you. Look straight at the camera in good light.','info');
-            const btn=document.getElementById('faceBtn');
-            btn.disabled=true;
-            const setFaceButton=()=>{
-                btn.disabled=false;
-                btn.textContent=FaceState.mode==='enroll'?'Set up my face':'Verify my face';
-            };
-            // The camera was already requested (on first form interaction and again on Login),
-            // so the stream is normally ready here. The face models were warmed up in the
-            // background on page load, so this await usually resolves at once.
-            const cameraOk=await openCamera();
-            if(!cameraOk){
-                setFaceButton();
-                btn.textContent='Retry camera';
-                return;
-            }
-            setFaceButtonBusy(btn,'Preparing camera…');
-            try{
-                await GeoFace.ready();
-            }catch(e){
-                stopCamera();
-                faceMsg(faceFailureText({reason:'model_error',detail:e&&e.message}),'error');
-                btn.disabled=false;
-                btn.textContent='Retry';
-                return;
-            }
-            setFaceButton();
-        }
-
-        // ---- Face stage: live camera, liveness prompt, captured photo, verify overlay ----
-        function faceEls(){
-            return {
-                video:document.getElementById('faceVideo'),
-                shot:document.getElementById('faceShot'),
-                prompt:document.getElementById('facePrompt'),
-                promptText:document.getElementById('facePromptText'),
-                progress:document.getElementById('faceProgressBar'),
-                overlay:document.getElementById('faceOverlay'),
-                overlayText:document.getElementById('faceOverlayText'),
-                canvas:document.getElementById('faceCanvas')
-            };
-        }
-        function showLiveStage(){
-            const e=faceEls();
-            if(e.video)e.video.classList.add('show');
-            if(e.shot){e.shot.classList.remove('show');e.shot.removeAttribute('src');}
-            if(e.overlay)e.overlay.classList.remove('show');
-            if(e.prompt)e.prompt.classList.remove('show');
-            if(e.progress)e.progress.style.width='0%';
-        }
-        function showCapturedStage(dataUrl){
-            const e=faceEls();
-            if(e.video)e.video.classList.remove('show');
-            if(e.shot){e.shot.src=dataUrl;e.shot.classList.add('show');}
-        }
-        function showPrompt(on,text,progress){
-            const e=faceEls();
-            if(!e.prompt)return;
-            e.prompt.classList.toggle('show',!!on);
-            if(text!==undefined&&e.promptText)e.promptText.textContent=text||'';
-            if(typeof progress==='number'&&e.progress)e.progress.style.width=Math.round(progress*100)+'%';
-        }
-        function showVerifying(on,text){
-            const e=faceEls();
-            if(!e.overlay)return;
-            e.overlay.classList.toggle('show',!!on);
-            if(text&&e.overlayText)e.overlayText.textContent=text;
-        }
-        function setFaceButtonBusy(btn,label){
-            if(!btn)return;
-            btn.disabled=true;
-            btn.setAttribute('aria-busy','true');
-            btn.textContent=label;
-        }
-        function resetFaceButton(btn){
-            if(!btn)return;
-            btn.disabled=false;
-            btn.removeAttribute('aria-busy');
-            btn.textContent=FaceState.mode==='enroll'?'Set up my face':'Verify my face';
-        }
-
-        // The camera is requested as early as possible (the moment Sign in is pressed) so the
-        // browser's permission prompt appears immediately. The in-flight request is cached so
-        // the later face step reuses the same stream instead of asking the browser twice.
-        let cameraPromise=null;
-        async function openCamera(){
-            const video=document.getElementById('faceVideo');
-            if(!navigator.mediaDevices?.getUserMedia){faceMsg('This browser cannot open the camera.','error');return false}
-            try{
-                if(!cameraPromise){
-                    // Ask for a sharp 720p-ish stream instead of 640: a weak front camera at
-                    // 640 gives the detector a soft, low-detail frame, which is what produces
-                    // "No face detected". The detector still runs at its fixed input size, so
-                    // this costs no extra passes — it only gives it cleaner pixels to read.
-                    // The browser falls back to whatever the camera supports if 1280 is not available.
-                    cameraPromise=navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280}},audio:false});
-                }
-                FaceState.stream=await cameraPromise;
-                video.srcObject=FaceState.stream;
-                await video.play().catch(()=>{});
-                showLiveStage();
-                return true;
-            }catch(e){
-                cameraPromise=null;
-                faceMsg('Camera is blocked or unavailable. Allow camera access for this site, then try again.','error');
-                return false;
-            }
-        }
-
-        function stopCamera(){
-            if(FaceState.stream){
-                FaceState.stream.getTracks().forEach((t)=>t.stop());
-                FaceState.stream=null;
-            }
-            cameraPromise=null;
-            const video=document.getElementById('faceVideo');
-            if(video)video.srcObject=null;
-        }
-
-        // Liveness first, then the photo is captured and shown while it is verified.
-        async function runFaceCheck(btn){
-            if(FaceState.busy)return;
-            const e=faceEls();
-            const video=e.video;
-            if(!video||!e.canvas)return;
-            FaceState.busy=true;
-            setFaceButtonBusy(btn,'Starting...');
-            faceMsg('Starting face verification...','info');
-            try{
-                await GeoFace.ready();
-                if(!video.videoWidth){
-                    showVerifying(false);
-                    showPrompt(false);
-                    FaceState.busy=false;
-                    resetFaceButton(btn);
-                    faceMsg('Camera is still starting. Wait a moment, then try again.','info');
-                    return;
-                }
-                showLiveStage();
-                showPrompt(true,'Look straight at the camera with your whole face in view.',0);
-                setFaceButtonBusy(btn,'Checking...');
-                faceMsg('Checking that you are a live person — follow the prompt on your camera.','info');
-                const live=await GeoFace.verifyLiveness(video,{onProgress:(p)=>{
-                    showPrompt(true,p.hint,typeof p.progress==='number'?p.progress:0);
-                }});
-                if(!live.ok){
-                    showPrompt(false);
-                    FaceState.busy=false;
-                    resetFaceButton(btn);
-                    faceMsg(faceFailureText(live),'error');
-                    return;
-                }
-                // Liveness passed: freeze the frame so the worker sees exactly what was captured.
-                e.canvas.width=video.videoWidth;
-                e.canvas.height=video.videoHeight;
-                e.canvas.getContext('2d').drawImage(video,0,0,e.canvas.width,e.canvas.height);
-                showCapturedStage(e.canvas.toDataURL('image/jpeg',0.82));
-                showPrompt(false);
-                showVerifying(true,'Verifying your identity...');
-                setFaceButtonBusy(btn,'Verifying...');
-                faceMsg('Liveness confirmed. Verifying your identity…','info');
-                // Reuse the face liveness already found instead of detecting it all over
-                // again: this removes a whole detection pass from the wait after liveness.
-                let read={ok:false};
-                if(live.detection&&typeof GeoFace.describeDetection==='function'){
-                    read=await GeoFace.describeDetection(e.canvas,live.detection);
-                }
-                if(!read.ok){
-                    read=await GeoFace.describe(e.canvas);
-                }
-                if(!read.ok){
-                    showVerifying(false);
-                    showLiveStage();
-                    FaceState.busy=false;
-                    resetFaceButton(btn);
-                    faceMsg(faceFailureText(read),'error');
-                    return;
-                }
-                await submitFace(read.descriptor,btn);
-            }catch(error){
-                console.error('GeoFace verification failed:',error);
-                showVerifying(false);
-                showPrompt(false);
-                showLiveStage();
-                FaceState.busy=false;
-                resetFaceButton(btn);
-                faceMsg(faceFailureText({reason:'model_error',detail:error&&error.message}),'error');
-            }
-        }
-
-        async function submitFace(descriptor,btn){
-            const action=FaceState.mode==='enroll'?'login_enroll':'login_verify';
-            try{
-                const res=await fetch(GeoSession.apiUrl('face.php'),{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({action,challenge:FaceState.challenge,descriptor})});
-                const j=await res.json().catch(()=>({}));
-                if(res.ok&&j.token){
-                    stopCamera();
-                    GeoSession.set(j.token,'worker',j.user||j);
-                    window.location.href='worker.php';
-                    return;
-                }
-                showVerifying(false);
-                showLiveStage();
-                // The face was cleared between the two steps: switch to enrolling it now.
-                if(j&&j.mode==='enroll'){
-                    FaceState.mode='enroll';
-                    FaceState.busy=false;
-                    resetFaceButton(btn);
-                    faceMsg('Your face is not on file yet. Set it up now.','info');
-                    return;
-                }
-                FaceState.busy=false;
-                resetFaceButton(btn);
-                const extra=(typeof j.attempts_left==='number'&&j.attempts_left>0)?(' You have '+j.attempts_left+' attempt(s) left.'):'';
-                faceMsg((j.error||'Face check failed')+extra,'error');
-                if(j.challenge_expired){setTimeout(()=>window.location.reload(),1800);}
-            }catch(e){
-                showVerifying(false);
-                showLiveStage();
-                FaceState.busy=false;
-                resetFaceButton(btn);
-                faceMsg('Network error while checking your face. Try again.','error');
-            }
-        }
-
-        function cancelFaceStep(){
-            stopCamera();
-            FaceState.challenge=null;
-            FaceState.busy=false;
-            showVerifying(false);
-            showPrompt(false);
-            showLiveStage();
-            document.getElementById('faceStep').style.display='none';
-            document.getElementById('credsStep').style.display='block';
-            document.getElementById('headerSub').textContent='Access your attendance';
-            faceMsg('');
+            }catch(e){credMsg('Network error');reset();}
         }
     </script>
     </head>
@@ -420,25 +103,6 @@
                 </div>
                 <button class="btn" id="loginBtn" onclick="login(this)">Login</button>
                 <div class="link"><a href="../website/reset.html" id="forgotLink">Forgot PIN or Password?</a></div>
-            </div>
-            <div id="faceStep" style="display:none">
-                <div id="faceMsg" class="message"></div>
-                <div class="face-stage">
-                    <video id="faceVideo" class="show" autoplay playsinline muted></video>
-                    <img id="faceShot" alt="Captured photo">
-                    <div class="face-prompt" id="facePrompt">
-                        <span id="facePromptText"></span>
-                        <span class="face-progress"><i id="faceProgressBar"></i></span>
-                    </div>
-                    <div class="face-overlay" id="faceOverlay">
-                        <span class="spinner"></span>
-                        <span id="faceOverlayText">Verifying…</span>
-                    </div>
-                </div>
-                <canvas id="faceCanvas" hidden></canvas>
-                <p class="face-note">Your photo is read on this device — only the face data is sent.</p>
-                <button class="btn" id="faceBtn" type="button" onclick="runFaceCheck(this)">Verify my face</button>
-                <button class="btn ghost" id="faceCancelBtn" type="button" onclick="cancelFaceStep()">Cancel</button>
             </div>
         </div>
     </div>

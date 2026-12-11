@@ -170,23 +170,32 @@ try {
             sendResponse(["error" => "This account is bound to another device. Ask an admin to reset it."], 403);
         }
 
-        // Correct credentials are only half of a worker login. No session is created
-        // here: the caller gets a one-time challenge instead and face.php turns it into
-        // a session once the face is enrolled (first login after the admin adds them)
-        // or matched against the face already on file. Device binding is applied when
-        // that session is created, not before.
+        // Credentials are all a worker login needs. The face is confirmed at check-in and
+        // check-out instead of here, so the session is created now and the device is
+        // claimed for this worker on the first sign-in (later logins must match it).
+        if ($fingerprint && (int)$worker['device_bound'] === 0) {
+            $db->prepare("UPDATE workers SET device_fingerprint = ?, device_bound = 1 WHERE id = ? AND COALESCE(device_bound, 0) = 0")
+                ->execute([$fingerprint, $worker['id']]);
+        }
         $hasFace = workerHasFace($db, $worker['id']);
-        $challenge = createLoginChallenge($db, 'worker', $worker['id'], $fingerprint);
-        sendResponse([
-            "face_required" => true,
-            "mode" => $hasFace ? "verify" : "enroll",
-            "challenge" => $challenge,
-            "role" => "worker",
+        $token = createSession($db, 'worker', $worker['id'], $fingerprint);
+        writeAudit($db, ['role' => 'worker', 'user_id' => $worker['id'], 'organization_id' => $worker['organization_id'] ?: null], 'login', 'worker', $worker['id'], []);
+        $user = [
             "id" => $worker['id'],
             "employee_id" => $worker['employee_id'],
             "name" => $worker['name'],
             "email" => $worker['email'],
             "has_face" => $hasFace
+        ];
+        sendResponse([
+            "token" => $token,
+            "role" => "worker",
+            "id" => $worker['id'],
+            "employee_id" => $worker['employee_id'],
+            "name" => $worker['name'],
+            "email" => $worker['email'],
+            "has_face" => $hasFace,
+            "user" => $user
         ]);
     }
 
