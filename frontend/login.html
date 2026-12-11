@@ -56,7 +56,7 @@
     </style>
     <script src="session.js?v=20261107a"></script>
     <script src="pwa.js?v=20261202c"></script>
-    <script src="face.js?v=20261207b"></script>
+    <script src="face.js?v=20261211a"></script>
     <script>
         (function(){
             const d=localStorage.getItem('geo_theme')||'light';
@@ -254,7 +254,12 @@
             if(!navigator.mediaDevices?.getUserMedia){faceMsg('This browser cannot open the camera.','error');return false}
             try{
                 if(!cameraPromise){
-                    cameraPromise=navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640}},audio:false});
+                    // Ask for a sharp 720p-ish stream instead of 640: a weak front camera at
+                    // 640 gives the detector a soft, low-detail frame, which is what produces
+                    // "No face detected". The detector still runs at its fixed input size, so
+                    // this costs no extra passes — it only gives it cleaner pixels to read.
+                    // The browser falls back to whatever the camera supports if 1280 is not available.
+                    cameraPromise=navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280}},audio:false});
                 }
                 FaceState.stream=await cameraPromise;
                 video.srcObject=FaceState.stream;

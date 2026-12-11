@@ -586,7 +586,9 @@ class WorkerApp {
         const video = document.getElementById('faceVideo');
         if (!modal || !video || !navigator.mediaDevices?.getUserMedia) return false;
         try {
-            this.faceStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 } }, audio: false });
+            // Match the login capture: ask for a sharper stream so a weak front camera still
+            // gives the detector enough detail. Same fixed detector input size, so no extra work.
+            this.faceStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 } }, audio: false });
             video.srcObject = this.faceStream;
             this.resetFaceStage();
             modal.classList.add('show');

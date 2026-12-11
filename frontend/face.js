@@ -83,8 +83,14 @@
         return modelsPromise;
     }
 
+    // The score threshold is deliberately low. Budget Android front cameras and indoor
+    // light push the detector's confidence down, so a real face often scores just under
+    // face-api's default 0.5 (and under our old 0.4), and liveness then times out with
+    // "No face detected". 0.25 lets a dim, slightly soft face through without adding any
+    // work per frame — the network cost at this input size is unchanged, so this does not
+    // make login any slower.
     function detectorOptions() {
-        return new window.faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.4 });
+        return new window.faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.25 });
     }
 
     // Runs detection + alignment + embedding over a <video>/<canvas>/<img>.
@@ -177,6 +183,12 @@
                 onProgress(state);
                 if (passed) return { ok: true, samples: samples, detection: result.detection };
             } else {
+                // Nothing detected yet. After a few seconds, name the usual camera-quality
+                // culprits (light, distance, shake) so the worker can fix it themselves
+                // instead of silently waiting for the timeout.
+                state.hint = (Date.now() - started) > 4000
+                    ? 'No face yet — move to brighter light, hold the phone steady and fill the frame with your face.'
+                    : 'Look straight at the camera with your whole face in view.';
                 onProgress(state);
             }
             await sleep(LIVENESS.sampleMs);

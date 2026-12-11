@@ -4,7 +4,7 @@
 // check-in page stay crisp on repeat visits and degrade gracefully offline.
 // Anything under /api/ is deliberately left untouched: attendance, face and
 // session data must always be live, never served from a cache.
-const VERSION = 'geolo-v5';
+const VERSION = 'geolo-v6';
 const SHELL_CACHE = VERSION + '-shell';
 const OFFLINE_URL = 'offline.html';
 
