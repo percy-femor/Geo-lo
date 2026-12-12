@@ -81,6 +81,9 @@
                 const j=await res.json().catch(()=>({}));
                 if(!res.ok||j.error){credMsg(j.error||'Invalid credentials');reset();return}
                 GeoSession.set(j.token,'worker',j.user||j);
+                // A brand-new session must not inherit the previous session's idle timestamp,
+                // or the dashboard would immediately sign the worker back out.
+                localStorage.setItem('geo_worker_last_active', String(Date.now()));
                 window.location.href='worker.php';
             }catch(e){credMsg('Network error');reset();}
         }
