@@ -119,7 +119,7 @@
         timeoutMs: 15000,
         sampleMs: 120,
         settleSamples: 3,
-        turn: 0.09      // each way, as a fraction of the face-box width
+        turn: 0.06      // each way, as a fraction of the face-box width
     };
 
     function sleep(ms) {
@@ -148,48 +148,54 @@
         let lowest = null;
         let highest = null;
         let samples = 0;
+        // The hint is carried across frames instead of being rebuilt every pass. A single
+        // frame the detector drops must not wipe an instruction the worker is already
+        // following — that is what made the prompt flap back to "look straight" mid-turn
+        // and left the worker holding still while the check waited for a head turn.
+        let hint = 'Face the camera in good light and fill the frame with your face.';
+
+        function report(progress) {
+            onProgress({ progress: progress || 0, hint: hint });
+        }
+        report(0);
 
         while (Date.now() - started < timeoutMs) {
-            const state = { progress: 0, hint: 'Look straight at the camera with your whole face in view.' };
             const results = await Promise.resolve(
                 window.faceapi.detectAllFaces(input, detectorOptions()).withFaceLandmarks(true)
             ).catch(function () { return []; });
             const result = results && results.length ? results[0] : null;
-
             const offset = result ? noseOffset(result) : null;
+
             if (offset !== null) {
                 samples++;
                 if (samples <= LIVENESS.settleSamples) {
-                    baseline = baseline === null ? offset : (baseline + offset) / 2;
-                    lowest = baseline;
-                    highest = baseline;
-                    state.hint = 'Hold still for a moment…';
+                    // Average the resting pose only while the worker holds still; every
+                    // later frame widens the excursion we have seen in both directions.
+                    baseline = baseline === null ? offset : (baseline * (samples - 1) + offset) / samples;
+                    lowest = lowest === null ? baseline : Math.min(lowest, baseline);
+                    highest = highest === null ? baseline : Math.max(highest, baseline);
+                    hint = 'Hold still a moment while we find your face…';
+                    report(0);
                 } else {
                     lowest = Math.min(lowest, offset);
                     highest = Math.max(highest, offset);
-                }
-                const left = Math.max(0, baseline - lowest);   // turned one way
-                const right = Math.max(0, highest - baseline); // turned the other way
-                const settled = samples > LIVENESS.settleSamples + 2;
-                const passed = settled && left >= LIVENESS.turn && right >= LIVENESS.turn;
-                state.progress = passed ? 1 : Math.min(1, (left + right) / (LIVENESS.turn * 2));
-                if (samples > LIVENESS.settleSamples) {
-                    state.hint = passed
+                    const left = Math.max(0, baseline - lowest);   // turned one way
+                    const right = Math.max(0, highest - baseline); // turned the other way
+                    const settled = samples > LIVENESS.settleSamples + 2;
+                    const passed = settled && left >= LIVENESS.turn && right >= LIVENESS.turn;
+                    hint = passed
                         ? 'Thank you — holding your image now.'
                         : (left >= LIVENESS.turn || right >= LIVENESS.turn)
                             ? 'Good — now slowly turn your head the other way.'
                             : 'Slowly turn your head to one side, then the other.';
+                    report(passed ? 1 : Math.min(1, (left + right) / (LIVENESS.turn * 2)));
+                    if (passed) return { ok: true, samples: samples, detection: result.detection };
                 }
-                onProgress(state);
-                if (passed) return { ok: true, samples: samples, detection: result.detection };
-            } else {
-                // Nothing detected yet. After a few seconds, name the usual camera-quality
-                // culprits (light, distance, shake) so the worker can fix it themselves
-                // instead of silently waiting for the timeout.
-                state.hint = (Date.now() - started) > 4000
-                    ? 'No face yet — move to brighter light, hold the phone steady and fill the frame with your face.'
-                    : 'Look straight at the camera with your whole face in view.';
-                onProgress(state);
+            } else if (samples === 0 && (Date.now() - started) > 2000) {
+                // Only coach the framing when no face has ever been found — if a face was
+                // seen before, a dropped frame keeps the current instruction on screen.
+                hint = 'No face yet — move to brighter light, hold the phone steady and fill the frame with your face.';
+                report(0);
             }
             await sleep(LIVENESS.sampleMs);
         }

@@ -4,7 +4,7 @@
 // check-in page stay crisp on repeat visits and degrade gracefully offline.
 // Anything under /api/ is deliberately left untouched: attendance, face and
 // session data must always be live, never served from a cache.
-const VERSION = 'geolo-v8';
+const VERSION = 'geolo-v9';
 const SHELL_CACHE = VERSION + '-shell';
 const OFFLINE_URL = 'offline.html';
 
@@ -14,6 +14,7 @@ const SHELL = [
     'pwa.js',
     'worker-app.js',
     'face.js',
+    'vendor/chart.umd.min.js',
     'admin-dashboard.js',
     'login.html',
     'admin-login.html',

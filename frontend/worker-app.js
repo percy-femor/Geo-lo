@@ -689,7 +689,7 @@ class WorkerApp {
         const btn = document.getElementById('captureFaceBtn');
         GeoSession.setButtonLoading(btn, true);
         this.resetFaceStage();
-        this.showFacePrompt(true, 'Look straight at the camera with your whole face in view.', 0);
+        this.showFacePrompt(true, 'Keep your face in the frame — we will ask you to turn your head.', 0);
         this.showMessage('Checking that you are a live person — follow the prompt.', 'success');
 
         const live = await GeoFace.verifyLiveness(video, {
