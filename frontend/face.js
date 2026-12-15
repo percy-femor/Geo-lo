@@ -93,6 +93,24 @@
         return new window.faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.25 });
     }
 
+    // Compiles the detector pipeline ahead of the first check-in by running one inference
+    // on a tiny blank canvas. "Not used for a long time" always lands the worker on a fresh
+    // page (the app signs them out after 30 idle minutes), and on a fresh page the first
+    // real inference stalls for seconds while WebGL builds its shaders — exactly the frame
+    // the first liveness check would otherwise be stuck waiting on. Warming here moves that
+    // one-off cost off the check-in path.
+    async function warmup() {
+        await loadModels();
+        try {
+            var canvas = document.createElement('canvas');
+            canvas.width = 128;
+            canvas.height = 128;
+            await window.faceapi.detectAllFaces(canvas, detectorOptions()).withFaceLandmarks(true);
+        } catch (e) {
+            // A warm-up failure is not fatal — the real check tries again and reports it.
+        }
+    }
+
     // Runs detection + alignment + embedding over a <video>/<canvas>/<img>.
     async function describe(input) {
         var api = window.faceapi;
@@ -126,6 +144,26 @@
         return new Promise(function (resolve) { setTimeout(resolve, ms); });
     }
 
+    // A single detection pass is raced against a short timer. If the engine ever stalls
+    // (a dropped camera frame, a lost GPU context, a phone that was just backgrounded),
+    // the race resolves null and the liveness loop keeps ticking instead of freezing
+    // forever on a promise that never settles.
+    var DETECT_TIMEOUT_MS = 2000;
+    // The very first inference on a freshly opened page is much slower than the rest: the
+    // WebGL backend compiles its shaders and allocates buffers on that first pass. Giving
+    // the first pass a longer budget stops a cold engine (the "system not used for a long
+    // time" case, which always starts from a fresh page) from timing out before it runs.
+    var DETECT_TIMEOUT_FIRST_MS = 6000;
+
+    function detectOnce(input, timeoutMs) {
+        return Promise.race([
+            Promise.resolve(
+                window.faceapi.detectAllFaces(input, detectorOptions()).withFaceLandmarks(true)
+            ).catch(function () { return null; }),
+            sleep(timeoutMs || DETECT_TIMEOUT_MS).then(function () { return null; })
+        ]);
+    }
+
     // How far the nose sits from the centre of the face box, as a fraction of its width.
     // Turning the head slides the nose sideways, so this is a cheap yaw reading.
     function noseOffset(result) {
@@ -153,16 +191,21 @@
         // following — that is what made the prompt flap back to "look straight" mid-turn
         // and left the worker holding still while the check waited for a head turn.
         let hint = 'Face the camera in good light and fill the frame with your face.';
+        // A cancelled modal flips shouldStop() to true, so the loop ends at once instead of
+        // keeping the camera busy and the Start button locked until the 15s timeout.
+        const shouldStop = options.shouldStop || function () { return false; };
 
         function report(progress) {
             onProgress({ progress: progress || 0, hint: hint });
         }
         report(0);
+        if (shouldStop()) return { ok: false, reason: 'aborted' };
 
+        let firstPass = true;
         while (Date.now() - started < timeoutMs) {
-            const results = await Promise.resolve(
-                window.faceapi.detectAllFaces(input, detectorOptions()).withFaceLandmarks(true)
-            ).catch(function () { return []; });
+            const results = await detectOnce(input, firstPass ? DETECT_TIMEOUT_FIRST_MS : DETECT_TIMEOUT_MS);
+            firstPass = false;
+            if (shouldStop()) return { ok: false, reason: 'aborted' };
             const result = results && results.length ? results[0] : null;
             const offset = result ? noseOffset(result) : null;
 
@@ -198,6 +241,7 @@
                 report(0);
             }
             await sleep(LIVENESS.sampleMs);
+            if (shouldStop()) return { ok: false, reason: 'aborted' };
         }
         return { ok: false, reason: samples > 0 ? 'liveness_failed' : 'no_face' };
     }
@@ -220,6 +264,12 @@
 
     window.GeoFace = {
         ready: loadModels,
+        // Loads the models and runs one throwaway inference so the engine is already warm
+        // before the first check-in. Callers use it as fire-and-forget.
+        warmup: async function () {
+            try { await warmup(); return true; }
+            catch (e) { return false; }
+        },
         failureMessage: function (reason) {
             return MESSAGES[reason] || MESSAGES.mismatch;
         },

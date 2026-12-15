@@ -56,6 +56,7 @@
         body {font-family:'Poppins',sans-serif;background:radial-gradient(1200px 600px at 10% 10%,#0b3b2a 0%,var(--bg) 40%),radial-gradient(800px 400px at 90% 10%,#064e3b 0%,transparent 45%);min-height:100vh;padding:18px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:16px;color:var(--text)}
         body.light {background:radial-gradient(1200px 600px at 10% 10%,#bbf7d0 0%,var(--bg) 40%),radial-gradient(800px 400px at 90% 10%,#a7f3d0 0%,transparent 45%)}
         body:not(.worker-ok) .container,
+        body:not(.worker-ok) .menu-btn,
         body:not(.worker-ok) .topbar,
         body:not(.worker-ok) .face-modal { visibility: hidden; }
 
@@ -97,6 +98,7 @@
         .face-modal{position:fixed;inset:0;background:rgba(2,6,23,.72);display:none;align-items:center;justify-content:center;padding:20px;z-index:50}
         .face-modal.show{display:flex}
         .face-card{width:min(420px,100%);background:var(--card);border:var(--border);border-radius:18px;padding:18px;text-align:center}
+        .face-notice{text-align:left;background:var(--surface);border:var(--border);border-radius:12px;padding:10px 12px;font-size:12px;line-height:1.5;color:var(--text);margin:10px 0 0}
         .face-stage{position:relative;border-radius:14px;overflow:hidden;background:#000}
         .face-stage video,.face-stage img{width:100%;border-radius:14px;background:#000;min-height:220px;display:none;transform:scaleX(-1);object-fit:cover}
         .face-stage video.show,.face-stage img.show{display:block}
@@ -109,8 +111,11 @@
         .spinner{width:42px;height:42px;border-radius:50%;border:4px solid rgba(255,255,255,.25);border-top-color:var(--primary);animation:spin .8s linear infinite}
         @keyframes spin{to{transform:rotate(360deg)}}
         .face-actions{display:flex;gap:10px;margin-top:12px}
-        .topbar {width:100%;max-width:520px;display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;position:relative;z-index:2}
-        .toggle {display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;background:rgba(16,163,74,.12);color:var(--text);cursor:pointer;white-space:nowrap}
+        .menu-btn{position:absolute;top:14px;right:14px;z-index:4;display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;padding:0;border:none;border-radius:999px;background:rgba(16,163,74,.15);color:var(--text);cursor:pointer}
+        .menu-btn:hover{background:rgba(16,163,74,.28)}
+        .topbar{position:absolute;top:58px;right:14px;z-index:4;display:none;flex-direction:column;align-items:stretch;gap:6px;min-width:170px;padding:8px;border-radius:14px;background:var(--card);border:var(--border);box-shadow:var(--shadow)}
+        .topbar.open{display:flex}
+        .toggle {display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;background:rgba(16,163,74,.12);color:var(--text);cursor:pointer;white-space:nowrap}
 
         .content {
             padding: 30px;
@@ -298,7 +303,10 @@
     <script src="session.js?v=20261107a"></script>
     <script src="pwa.js?v=20261202c"></script>
     <script>localStorage.removeItem('authWorker');</script>
-    <div class="topbar">
+    <button class="menu-btn" id="menuBtn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="topbarMenu">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z"/></svg>
+    </button>
+    <div class="topbar" id="topbarMenu">
         <div class="toggle" id="themeToggle">Theme</div>
         <div class="toggle" id="logoutBtn">Log out</div>
         <div class="toggle" id="installAppBtn" data-install-app>Download app</div>
@@ -367,6 +375,7 @@
     <div class="face-modal" id="faceModal">
         <div class="face-card">
             <h3>Face check</h3>
+            <p class="face-notice" id="faceBiometricNotice">Your face is scanned on this device and stored as a mathematical template — never a photo — to confirm your identity at check-in and check-out. Your admin can remove it at any time.</p>
             <p style="color:var(--muted);font-size:13px;margin:8px 0 12px">We confirm you are a live person first, then capture the photo used to check in or out. Face the camera in good light, then slowly turn your head to one side and the other.</p>
             <div class="face-stage">
                 <video id="faceVideo" class="show" autoplay playsinline muted></video>
@@ -389,8 +398,8 @@
     </div>
 
     <script defer src="vendor/chart.umd.min.js?v=20261214a"></script>
-    <script src="face.js?v=20261214b"></script>
-    <script defer src="worker-app.js?v=20261214b"></script>
+    <script src="face.js?v=20261214f"></script>
+    <script defer src="worker-app.js?v=20261214g"></script>
     <script>
         (function(){
             const t=document.getElementById('themeToggle');
@@ -399,6 +408,26 @@
             t.addEventListener('click',()=>{
                 document.body.classList.toggle('light');
                 localStorage.setItem('geo_theme', document.body.classList.contains('light')?'light':'dark');
+            });
+        })();
+        (function(){
+            const btn=document.getElementById('menuBtn');
+            const menu=document.getElementById('topbarMenu');
+            if(!btn||!menu) return;
+            const setOpen=(open)=>{
+                menu.classList.toggle('open', open);
+                btn.setAttribute('aria-expanded', open?'true':'false');
+                btn.setAttribute('aria-label', open?'Close menu':'Open menu');
+            };
+            btn.addEventListener('click',(e)=>{
+                e.stopPropagation();
+                setOpen(!menu.classList.contains('open'));
+            });
+            document.addEventListener('click',(e)=>{
+                if(menu.classList.contains('open')&&!menu.contains(e.target)&&e.target!==btn) setOpen(false);
+            });
+            document.addEventListener('keydown',(e)=>{
+                if(e.key==='Escape'&&menu.classList.contains('open')) setOpen(false);
             });
         })();
     </script>

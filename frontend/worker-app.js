@@ -19,10 +19,12 @@ class WorkerApp {
         this.lastGeofenceDistance = null;
         this.faceStream = null;
         this.faceBusy = false;
+        this.faceCheckToken = 0;
         this.pendingAction = null;
         this.summaryChart = null;
         this.idleTimer = null;
         this.lastActivity = Date.now();
+        this.hiddenSince = null;
         this.init();
     }
 
@@ -50,6 +52,19 @@ class WorkerApp {
         document.getElementById('captureFaceBtn')?.addEventListener('click', () => this.startFaceCheck());
         document.getElementById('cancelFaceBtn')?.addEventListener('click', () => this.closeFaceModal(true));
         this.startIdleTimer();
+        // A phone put down for a while comes back with the camera paused and the face
+        // engine's GPU context dropped. On return, resume the camera if the face modal is
+        // open and re-warm the engine, so the next check-in is not the one that pays for
+        // the recovery. Short app switches are ignored to avoid needless work.
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) { this.hiddenSince = Date.now(); return; }
+            const away = this.hiddenSince ? Date.now() - this.hiddenSince : 0;
+            this.hiddenSince = null;
+            if (away < 60000) return;
+            const video = document.getElementById('faceVideo');
+            if (video && video.srcObject) { try { video.play(); } catch (e) {} }
+            if (window.GeoFace) (GeoFace.warmup ? GeoFace.warmup() : GeoFace.ready()).catch(() => {});
+        });
         // The worker is now signed in, so ask for the camera straight away rather than
         // leaving it until the first Check In/Out. The permission prompt appears up front
         // and the stream is released in the same breath, so a punch later opens the camera
@@ -598,8 +613,23 @@ class WorkerApp {
         } catch (e) {
             // Denied or no camera: leave it to the face modal, which explains the problem.
         }
-        // Load the recognition models in the background so the punch never waits on them.
-        if (window.GeoFace) GeoFace.ready().catch(() => {});
+        // Load the models AND run one throwaway inference in the background, so the first
+        // real check-in after a long idle never pays the engine's cold-start cost on the
+        // critical path.
+        if (window.GeoFace) (GeoFace.warmup ? GeoFace.warmup() : GeoFace.ready()).catch(() => {});
+    }
+
+    // Faces are biometric data, so the worker is told plainly what is stored at the
+    // moment of capture — and told explicitly when this capture is the one that
+    // registers their reference template rather than matching one already on file.
+    renderFaceBiometricNotice() {
+        const el = document.getElementById('faceBiometricNotice');
+        if (!el) return;
+        const raw = this.currentWorker ? this.currentWorker.has_face : false;
+        const hasFace = raw === true || raw === 1 || raw === '1';
+        el.textContent = hasFace
+            ? 'Your face is matched against the biometric template already registered to your Geo-Lo account. Only the template is stored — never a photo — and your admin can remove it at any time.'
+            : 'Setting up face check-in: this registers a face biometric template to your Geo-Lo account. Only the template is stored — never a photo — and it is used to confirm your identity at check-in and check-out. Ask your admin to remove it at any time.';
     }
 
     async openFaceModal() {
@@ -612,10 +642,16 @@ class WorkerApp {
             this.faceStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 } }, audio: false });
             video.srcObject = this.faceStream;
             this.resetFaceStage();
+            this.renderFaceBiometricNotice();
             modal.classList.add('show');
+            // A phone left idle can return with the <video> element paused — autoplay alone
+            // is not enough after a long background, and a paused element feeds the detector
+            // stale/blank frames. Ask it to play again; the check waits for real dimensions
+            // before it runs, so a rejection here is harmless.
+            try { await video.play(); } catch (e) {}
             // Warm up the face engine and models in the background so the liveness check
             // below does not have to wait for them.
-            if (window.GeoFace) GeoFace.ready().catch(() => {});
+            if (window.GeoFace) (GeoFace.warmup ? GeoFace.warmup() : GeoFace.ready()).catch(() => {});
             return true;
         } catch (e) {
             this.showMessage('Camera unavailable. Checking in without a new face capture.', 'error');
@@ -632,7 +668,14 @@ class WorkerApp {
             this.faceStream = null;
         }
         if (video) video.srcObject = null;
-        if (cancel) this.pendingAction = null;
+        if (cancel) {
+            this.pendingAction = null;
+            // Invalidate any liveness run still in flight and release the button lock, so
+            // the next "Start face check" is not silently ignored for the rest of the run.
+            this.faceCheckToken++;
+            this.faceBusy = false;
+            GeoSession.setButtonLoading(document.getElementById('captureFaceBtn'), false);
+        }
         this.resetFaceStage();
     }
 
@@ -685,6 +728,10 @@ class WorkerApp {
             return;
         }
         const action = this.pendingAction || 'checkin';
+        // Each run carries its own token. Cancelling the modal bumps the token, which both
+        // stops the liveness loop (via shouldStop) and makes the tail of this run a no-op,
+        // so a cancelled check can never capture a face or submit a punch.
+        const token = ++this.faceCheckToken;
         this.faceBusy = true;
         const btn = document.getElementById('captureFaceBtn');
         GeoSession.setButtonLoading(btn, true);
@@ -693,8 +740,13 @@ class WorkerApp {
         this.showMessage('Checking that you are a live person — follow the prompt.', 'success');
 
         const live = await GeoFace.verifyLiveness(video, {
-            onProgress: (p) => this.showFacePrompt(true, p.hint, typeof p.progress === 'number' ? p.progress : 0)
+            onProgress: (p) => {
+                if (this.faceCheckToken !== token) return;
+                this.showFacePrompt(true, p.hint, typeof p.progress === 'number' ? p.progress : 0);
+            },
+            shouldStop: () => this.faceCheckToken !== token
         });
+        if (this.faceCheckToken !== token) return; // cancelled — a newer run owns the UI
         if (!live.ok) {
             this.showFacePrompt(false);
             this.faceBusy = false;
@@ -718,9 +770,11 @@ class WorkerApp {
         if (live.detection && typeof GeoFace.describeDetection === 'function') {
             read = await GeoFace.describeDetection(e.canvas, live.detection);
         }
+        if (this.faceCheckToken !== token) return; // cancelled mid-capture
         if (!read.ok) {
             read = await GeoFace.describe(e.canvas);
         }
+        if (this.faceCheckToken !== token) return;
         if (!read.ok) {
             this.showFaceOverlay(false);
             this.resetFaceStage();
